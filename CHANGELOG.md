@@ -1,3 +1,31 @@
+# [1.23.0](https://github.com/Alphonsos88k/ste_summary_editor/compare/v1.22.2...v1.23.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* always render floor + sky horizon when any backdrop is active ([0987417](https://github.com/Alphonsos88k/ste_summary_editor/commit/0987417c9f1373d71e8cff48c1d8c35ce9aeceeb))
+* exclude seen files from children filter — prevents duplicate DOM nodes ([8e9a93f](https://github.com/Alphonsos88k/ste_summary_editor/commit/8e9a93fb8b3e4bd232d34c0b25219f6f35a1aa8a))
+* load templates, prompts and libs from the actual install folder ([1700be5](https://github.com/Alphonsos88k/ste_summary_editor/commit/1700be59b5da1b28d7313bc8e126af4bac905316))
+* low-tier voxel polish — hand clipping, hair trim, ear/leg proportions ([7419cb7](https://github.com/Alphonsos88k/ste_summary_editor/commit/7419cb7b1e53684144fc45eb12a3a8d1398ebeeb))
+* normalise all branch map keys to strip .jsonl — fixes parent grouping ([b4fed7b](https://github.com/Alphonsos88k/ste_summary_editor/commit/b4fed7b04b5dea1931f43e95c8163eb80edca030))
+* parent-priority check in _assignFamilyColors + merge orphan→grey ([75ec003](https://github.com/Alphonsos88k/ste_summary_editor/commit/75ec00371d48148f4d2da8b81fff7efcd5b84507))
+* untrack three.js build, load minified + gitignore vendored copies ([749a6fa](https://github.com/Alphonsos88k/ste_summary_editor/commit/749a6fac197e7d616773ac2f1c084553e08cbf42))
+
+
+### Features
+
+* anthro_biped snout/ears, antlers, necklace, city backdrop, custom_parts ([c5b6b72](https://github.com/Alphonsos88k/ste_summary_editor/commit/c5b6b723cda135241a230840852ae692b92dc0cd))
+* branch family colour grouping in chat files sidebar ([1148896](https://github.com/Alphonsos88k/ste_summary_editor/commit/1148896b81f7b9ede3d23624974586af283638e7))
+* bright studio stage system + hero camera + stage/camera settings ([fddcf03](https://github.com/Alphonsos88k/ste_summary_editor/commit/fddcf03f09c3adb4a5dacd6aecc1305c2096dad8))
+* Character Codex Stage 1 — book layout with bottom paginator ([f20b68a](https://github.com/Alphonsos88k/ste_summary_editor/commit/f20b68ad9b5e35311294220f17a880f41d189b57))
+* Character Codex Stage 1 — core panel + biography generation ([71bd4ba](https://github.com/Alphonsos88k/ste_summary_editor/commit/71bd4ba5f2bf18d47ffffac4d88c0919cabbf42d))
+* Character Codex Stage 2 — Three.js voxel renderer ([da5005b](https://github.com/Alphonsos88k/ste_summary_editor/commit/da5005ba3a94aab56416484e64722ccd70f6bece))
+* collapsible family groups + orphan tooltip in chat files sidebar ([a0f0d27](https://github.com/Alphonsos88k/ste_summary_editor/commit/a0f0d27e2b568060e33b66b826aa6eca1f82562c))
+* face overhaul, pattern fills, autumn scene, low-tier charisma, vendored three.js ([e7ae151](https://github.com/Alphonsos88k/ste_summary_editor/commit/e7ae15128470e23836ee5752d4d95a2dbc65362c))
+* Quick Gen voxel button + 5-principle description prompt + face-default spec ([8e9034a](https://github.com/Alphonsos88k/ste_summary_editor/commit/8e9034ac0ea057068aecd46aad0c12c168fc2d82))
+* revamp character codex 3d figurine renderer, booklet locks, and fix typecheck ([733d93a](https://github.com/Alphonsos88k/ste_summary_editor/commit/733d93add14bd1ac686e20918e95f9927d8be6df))
+* voxel renderer overhaul — Minecraft proportions, idle animation, contrast shading ([767877f](https://github.com/Alphonsos88k/ste_summary_editor/commit/767877fcccd39a5fd8dfc2f2a4fd4087a3fa8a7e))
+
 ## [1.22.2](https://github.com/Alphonsos88k/ste_summary_editor/compare/v1.22.1...v1.22.2) (2026-05-31)
 
 
