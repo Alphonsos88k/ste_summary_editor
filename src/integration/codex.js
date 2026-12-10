@@ -11,7 +11,7 @@ import { TEMPLATES } from '../core/constants.js';
 import { registerPrompt, getPrompt } from '../core/system-prompts.js';
 import { state } from '../core/state.js';
 import { buildZipBlob, downloadFile } from '../export/export.js';
-import { initVoxel, disposeVoxel, setVoxelSpec, setView, setStageTone, toggleSpin, defaultSpec } from './codex-voxel.js';
+import { initVoxel, disposeVoxel, setVoxelSpec, setView, setStageTone, setPose, toggleSpin, defaultSpec } from './codex-voxel.js';
 
 // ─── Prompt registration ──────────────────────────────────────────────────
 
@@ -79,6 +79,7 @@ let _dossierPrompts = {};
 let _dossierEdited  = {};     // key → timestamp of last edit/gen
 let _customSections = [];
 let _nsfwRevealed   = new Set();
+let _lockedSections = new Set();
 let _voxelSpec  = null;
 let _voxelTier  = _settings.defaultTier;
 
@@ -117,11 +118,21 @@ export function closeCodex() {
     _dossierEdited  = {};
     _customSections = [];
     _nsfwRevealed   = new Set();
+    _lockedSections = new Set();
     _voxelSpec      = null;
 }
 
 // ─── Page model ──────────────────────────────────────────────────────────
 
+/**
+ * @typedef {object} CodexPage
+ * @property {string} type
+ * @property {string} [key]
+ * @property {string} [label]
+ * @property {boolean} [nsfw]
+ */
+
+/** @returns {CodexPage[]} */
 function _pages() {
     return [
         { type: 'toc' },
@@ -316,6 +327,14 @@ function _parseJson(raw) {
 
 // ─── Generation ───────────────────────────────────────────────────────────
 
+function _preservedLockedDossier() {
+    const kept = {};
+    for (const key of _lockedSections) {
+        if (_dossier[key] !== undefined) kept[key] = _dossier[key];
+    }
+    return kept;
+}
+
 async function _generate() {
     if (_generating || !_panel) return;
     const inclEntries = _panel.querySelector('#se-cx-chk-entries')?.checked ?? false;
@@ -324,9 +343,9 @@ async function _generate() {
     )) return;
 
     _generating     = true;
-    _dossier        = {};
+    _dossier        = _preservedLockedDossier();
     _dossierPrompts = {};
-    _customSections = [];
+    _customSections = _customSections.filter(s => _lockedSections.has(s.key));
     _nsfwRevealed   = new Set();
     _updateGenBtn();
     _setProgress(true, 'Generating codex…', 0);
@@ -336,7 +355,10 @@ async function _generate() {
         const parsed = _parseJson(await _callApi(_buildMessages(getPrompt('codex-main'), context), 4000));
         const now = Date.now();
         for (const key of SECTION_KEYS) {
-            if (parsed[key]) { _dossier[key] = parsed[key]; _dossierEdited[key] = now; }
+            if (parsed[key] && !_lockedSections.has(key)) {
+                _dossier[key] = parsed[key];
+                _dossierEdited[key] = now;
+            }
         }
         _showPostGenLayout(charName);
     } catch (err) {
@@ -423,12 +445,14 @@ function _tocDotClass(p) {
 }
 
 function _tocRow(p, pageIdx) {
-    const dotCls   = _tocDotClass(p);
-    const edited   = _editedLabel(p.key);
+    const dotCls     = _tocDotClass(p);
+    const edited     = _editedLabel(p.key);
+    const lockHtml   = _lockedSections.has(p.key) ? '<span class="se-cx-toc-edited" title="Locked">&#x1F512;</span>' : '';
     const editedHtml = edited ? `<span class="se-cx-toc-edited">${escHtml(edited)}</span>` : '';
     return `<div class="se-cx-toc-row" data-goto="${pageIdx}">` +
         `<span class="se-cx-toc-dot${dotCls}"></span>` +
         `<span class="se-cx-toc-label">${escHtml(p.label)}</span>` +
+        lockHtml +
         editedHtml +
         `<span class="se-cx-toc-chevron">&#8250;</span>` +
         `</div>`;
@@ -456,6 +480,14 @@ function _nsfwToggleHtml(nsfw, revealed) {
     return `<button class="se-cx-nsfw-toggle">&#x1F441; Show</button>`;
 }
 
+function _lockBtnHtml(key) {
+    const locked = _lockedSections.has(key);
+    const cls    = locked ? ' locked' : '';
+    const icon   = locked ? '&#x1F512;' : '&#x1F513;';
+    const title  = locked ? 'Unlock chapter' : 'Lock chapter (preserve on Generate)';
+    return `<button class="se-cx-lock-btn${cls}" title="${title}">${icon}</button>`;
+}
+
 function _sectionPageHtml(p) {
     const { key, label, nsfw } = p;
     const content  = _dossier[key] ?? '';
@@ -467,6 +499,7 @@ function _sectionPageHtml(p) {
             `<button class="se-cx-back-toc" title="Back to Contents">&#8592;</button>` +
             `<span class="se-cx-section-title">${escHtml(label)}</span>` +
             (nsfw ? `<span class="se-cx-nsfw-badge">NSFW</span>` : '') +
+            _lockBtnHtml(key) +
             `<button class="se-cx-edit-btn" title="Toggle edit">&#x270E;</button>` +
             `<button class="se-cx-regen-hdr-btn" title="Regenerate">&#x21BB;</button>` +
         `</div>` +
@@ -515,6 +548,15 @@ function _bindSectionEditEvents(container, key) {
         if (!ta) return;
         ta.readOnly = !ta.readOnly;
         if (!ta.readOnly) ta.focus();
+    });
+    const lockBtn = container.querySelector('.se-cx-lock-btn');
+    lockBtn?.addEventListener('click', () => {
+        const wasLocked = _lockedSections.has(key);
+        if (wasLocked) _lockedSections.delete(key);
+        else _lockedSections.add(key);
+        lockBtn.classList.toggle('locked', !wasLocked);
+        lockBtn.innerHTML = wasLocked ? '&#x1F513;' : '&#x1F512;';
+        lockBtn.title     = wasLocked ? 'Lock chapter (preserve on Generate)' : 'Unlock chapter';
     });
 }
 
@@ -747,12 +789,14 @@ async function _initVoxel() {
         setView(_settings.voxCamera);
     }
     const promptSec = _panel?.querySelector('#se-cx-voxel-prompt-section');
+    const metaBar   = _panel?.querySelector('#se-cx-voxel-meta-bar');
     if (promptSec) promptSec.style.display = ok ? '' : 'none';
+    if (metaBar)   metaBar.style.display   = ok ? '' : 'none';
     _setVoxelBtnsEnabled(ok);
 }
 
 function _setVoxelBtnsEnabled(enabled) {
-    ['#se-cx-vctl-front', '#se-cx-vctl-spin', '#se-cx-vctl-regen', '#se-cx-vctl-quick', '#se-cx-vctl-fit'].forEach(id => {
+    ['#se-cx-vctl-front', '#se-cx-vctl-spin', '#se-cx-vctl-regen', '#se-cx-vctl-quick', '#se-cx-vctl-fit', '#se-cx-pose-select'].forEach(id => {
         const btn = _panel?.querySelector(id);
         if (btn) btn.disabled = !enabled;
     });
@@ -774,7 +818,10 @@ async function _generateVoxelSpec() {
         const sys = getPrompt('codex-voxel-spec');
         const raw = await _callApi(_buildMessages(sys, userMsg), _settings.voxelTokens);
         const spec = _parseJson(raw);
+        const poseSel = _panel.querySelector('#se-cx-pose-select');
         spec.tier  = _voxelTier;
+        if (!spec.pose && poseSel?.value) spec.pose = poseSel.value;
+        if (poseSel && spec.pose) poseSel.value = spec.pose;
         _voxelSpec = spec;
         const frame = _panel?.querySelector('#se-cx-voxel-frame');
         if (frame) setVoxelSpec(spec);
@@ -827,10 +874,25 @@ function _bindVoxelControls() {
     _panel?.querySelector('#se-cx-vctl-fit')?.addEventListener('click', () => setView('fit'));
 
     _panel?.querySelectorAll('.se-cx-tier-btn').forEach(btn => {
-        btn.addEventListener('click', () => _applyTier(btn.dataset.tier ?? 'minimum'));
+        btn.addEventListener('click', () => {
+            _voxelSpec ??= defaultSpec();
+            _applyTier(btn.dataset.tier ?? 'minimum');
+        });
     });
 
+    const poseSel = _panel?.querySelector('#se-cx-pose-select');
+    if (poseSel) {
+        poseSel.value = _voxelSpec?.pose ?? 'hero';
+        poseSel.addEventListener('change', () => _applyPose(poseSel.value));
+    }
+
     _applyTier(_voxelTier);
+}
+
+function _applyPose(pose) {
+    _voxelSpec ??= defaultSpec();
+    _voxelSpec.pose = pose;
+    setPose(pose);
 }
 
 // ─── Help dialog ─────────────────────────────────────────────────────────
