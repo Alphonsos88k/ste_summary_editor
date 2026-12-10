@@ -1,3 +1,11 @@
+# [1.24.0](https://github.com/Alphonsos88k/ste_summary_editor/compare/v1.23.0...v1.24.0) (2026-12-10)
+
+
+### Features
+
+* add editable vis-network memory graph and memory card export ([4bc3429](https://github.com/Alphonsos88k/ste_summary_editor/commit/4bc34298b30cf4b0c71d2dddfb1ce1be5a47ea03))
+* hand-curated memory graph with per-character save and Memory Bank export ([f4ff580](https://github.com/Alphonsos88k/ste_summary_editor/commit/f4ff5809a349ec0e56e98eb47d080e1ecb2966b2))
+
 # [1.23.0](https://github.com/Alphonsos88k/ste_summary_editor/compare/v1.22.2...v1.23.0) (2026-12-10)
 
 
