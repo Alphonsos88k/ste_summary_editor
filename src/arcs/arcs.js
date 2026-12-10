@@ -565,7 +565,7 @@ export function buildMinimapOverlay() {
     $legend.html(legendItems.join(''));
 
     bindMinimapEvents($grid);
-    // Respect the active view (timeline or location-bubbles)
+    // Respect the active view (timeline, location bubbles or memory graph)
     if (_timelineRenderer) {
         _timelineRenderer();
     } else {
@@ -907,6 +907,8 @@ export function toggleMinimap() {
     } else {
         $overlay.removeClass('se-minimap-fullscreen');
         $('#se-btn-minimap-fullscreen').html('&#x26F6;').attr('title', 'Fullscreen');
+        // Lets heavy canvas views (Memory Graph) free themselves without arcs.js importing them
+        document.dispatchEvent(new CustomEvent('se:minimap-closed'));
     }
     closeAllPopovers();
 }

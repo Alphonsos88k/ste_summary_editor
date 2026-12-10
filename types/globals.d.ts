@@ -97,8 +97,12 @@ declare const Fuse: any;
 /** jsdiff v7 — bundled in lib/diff.min.js. Exposed as `Diff` on the global scope. */
 declare const Diff: any;
 
-/** Mermaid.js — diagram renderer, present on some ST versions as a global. */
-declare const mermaid: any;
+/**
+ * vis-network 10 standalone UMD — lazily loaded by src/arcs/vis-loader.js from
+ * lib/vis-network.min.js (vendored, gitignored) or the jsDelivr CDN. Exposes
+ * `vis.Network` and `vis.DataSet` on the global scope.
+ */
+declare const vis: any;
 
 /** localForage — bundled in lib/localforage.min.js. */
 declare const localforage: any;
@@ -232,8 +236,8 @@ interface Window {
     LiteGraph: any;
     /** Tailwind CSS Play CDN — injected via <script> in index.html / ST shell. */
     tailwind: any;
-    /** Mermaid.js diagram renderer — CDN-loaded lazily. */
-    mermaid: any;
+    /** vis-network — lazily loaded by the Memory Graph (src/arcs/vis-loader.js). */
+    vis: any;
     /** localForage — bundled in lib/. Accessed as window.localforage in some paths. */
     localforage: any;
 }

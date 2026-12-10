@@ -176,8 +176,9 @@ function textToBase64(text) {
  * @param {object} context - SillyTavern context from getContext().
  * @param {string} fileName - Display name for the attachment.
  * @param {string} content - File content as a string.
+ * @returns {Promise<{url: string, size: number, name: string, created: number}>} The registered attachment.
  */
-async function uploadToDatabank(context, fileName, content) {
+export async function uploadToDatabank(context, fileName, content) {
     const base64Data = textToBase64(content);
     const slug = hashString(fileName);
     const uniqueFileName = `${Date.now()}_${slug}.txt`;
@@ -221,6 +222,7 @@ async function uploadToDatabank(context, fileName, content) {
 
     context.extensionSettings.character_attachments[avatar].push(attachment);
     context.saveSettingsDebounced();
+    return attachment;
 }
 
 /**
