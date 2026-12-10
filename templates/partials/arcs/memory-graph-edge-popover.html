@@ -1,0 +1,13 @@
+<div class="se-mg-pop" id="se-mg-edge-pop" role="dialog" aria-label="Relationship" style="--mg-c: {{color}}">
+    <div class="se-mg-pop-title"><span class="se-mg-pop-from">{{from}}</span><span class="se-mg-pop-arrow">&#x2192;</span><span class="se-mg-pop-to">{{to}}</span></div>
+    <input type="text" class="se-mg-input se-mg-pop-label" placeholder="Relationship (optional) &#8212; e.g. sister of, lives in" spellcheck="false" autocomplete="off" maxlength="80" />
+    <div class="se-mg-pop-ctx">
+        <button type="button" class="se-mg-chip-btn se-mg-pop-add" title="Create a node that explains this relationship, linked to both ends">&#xFF0B; Add a context node</button>
+        <select class="se-mg-pop-cat" title="Category for the context node"></select>
+    </div>
+    <div class="se-mg-pop-actions">
+        <span class="se-mg-pop-hint">Enter = Done &#183; Esc = {{skip}}</span>
+        <button type="button" class="se-mg-chip-btn" data-mg-pop="skip">{{skip}}</button>
+        <button type="button" class="se-mg-chip-btn se-mg-primary" data-mg-pop="done">Done</button>
+    </div>
+</div>

@@ -32,6 +32,7 @@ import { detectGaps } from './gap-detection.js';
 import { renderTable } from '../table/table.js';
 import { renderActMinimap, updateFilterDropdown } from '../arcs/arcs.js';
 import { registerFileRange, deleteFileRange } from './file-ranges.js';
+import { dropGraphEntries } from '../arcs/memory-graph-renumber.js';
 
 /**
  * Parse a text string into numbered summary entries.
@@ -668,6 +669,7 @@ export function removeFile(fileName) {
     }
 
     for (const num of numsToRemove) state.entries.delete(num);
+    dropGraphEntries(numsToRemove);
 
     for (const [actId, act] of state.acts) {
         for (const num of numsToRemove) act.entryNums.delete(num);

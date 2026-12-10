@@ -1,0 +1,46 @@
+<div class="se-float-panel se-mb-panel" id="se-mb-panel">
+    <div class="se-float-panel-header">
+        <span class="se-float-panel-title">&#x1F9E0; Memory Bank</span>
+        <button class="se-close-circle se-mb-close" title="Close">&times;</button>
+    </div>
+    <div class="se-float-panel-body se-mb-body">
+        <p class="se-mb-intro">
+            Exports your curated Memory Graph as a clean, folder-structured memory bank: one
+            self-contained file per linked node, listing its relationships, plus one file per
+            connected cluster. Use it to replace a pile of old summaries in the Databank.
+            Unlinked nodes are skipped. Entry notes are never included.
+        </p>
+
+        <label class="se-mb-label" for="se-mb-name">Bank name</label>
+        <input type="text" id="se-mb-name" class="se-fr-input se-mb-name" value="{{bankName}}" spellcheck="false" autocomplete="off" />
+        <div class="se-mb-hint" id="se-mb-name-hint"></div>
+
+        <div class="se-mb-label">
+            From the Memory Graph
+            <span class="se-mb-total" id="se-mb-graph-stats"></span>
+        </div>
+        <div class="se-mb-hint se-mb-warn" id="se-mb-empty-graph" hidden>
+            Your Memory Graph is empty &mdash; build it in Edit &rarr; Show Map &rarr; &#x1F578;, or include summary-derived files.
+        </div>
+        <div class="se-mb-folders" id="se-mb-graph-folders"></div>
+
+        <div class="se-mb-label">
+            Include summary-derived files
+            <span class="se-mb-total">older raw material &mdash; may contradict the graph</span>
+        </div>
+        <div class="se-mb-hint" id="se-mb-no-summaries" hidden>No summaries or supplementary files to include yet.</div>
+        <div class="se-mb-folders" id="se-mb-summary-folders"></div>
+
+        <div class="se-mb-label">
+            Preview
+            <span class="se-mb-total" id="se-mb-total"></span>
+        </div>
+        <div class="se-mb-tree" id="se-mb-tree"></div>
+        <div class="se-mb-hint se-mb-status" id="se-mb-status"></div>
+    </div>
+    <div class="se-float-panel-actions">
+        <button class="se-btn se-mb-close">Close</button>
+        <button class="se-btn se-btn-primary se-mb-action" id="se-mb-download" title="Download the bank as a .zip with its folder structure">Download .zip</button>
+        <button class="se-btn se-btn-cyan se-mb-action" id="se-mb-replace" title="Upload to the selected character's Databank, replacing the previous version of this bank">Replace in Databank</button>
+    </div>
+</div>

@@ -1,0 +1,37 @@
+<div class="se-mg-dialog" id="se-mg-cat-dialog" role="dialog" aria-label="New category">
+    <div class="se-mg-dialog-head">
+        <span class="se-mg-dialog-title">New category</span>
+        <button type="button" class="se-mg-icon-btn se-mg-dialog-x" data-mg-cat="cancel" title="Cancel (Esc)">&times;</button>
+    </div>
+    <label class="se-mg-field">
+        <span>Name</span>
+        <input type="text" class="se-mg-input se-mg-cat-name" placeholder="e.g. Spell, Ship, Secret" spellcheck="false" autocomplete="off" maxlength="40" />
+    </label>
+    <div class="se-mg-field">
+        <span>Colour</span>
+        <div class="se-mg-swatches">
+            <button type="button" class="se-mg-swatch" data-color="#f92672" style="--mg-c:#f92672" title="#f92672"></button>
+            <button type="button" class="se-mg-swatch" data-color="#fd971f" style="--mg-c:#fd971f" title="#fd971f"></button>
+            <button type="button" class="se-mg-swatch" data-color="#e6db74" style="--mg-c:#e6db74" title="#e6db74"></button>
+            <button type="button" class="se-mg-swatch" data-color="#a6e22e" style="--mg-c:#a6e22e" title="#a6e22e"></button>
+            <button type="button" class="se-mg-swatch" data-color="#66d9e8" style="--mg-c:#66d9e8" title="#66d9e8"></button>
+            <button type="button" class="se-mg-swatch" data-color="#ae81ff" style="--mg-c:#ae81ff" title="#ae81ff"></button>
+            <button type="button" class="se-mg-swatch" data-color="#ff6ad5" style="--mg-c:#ff6ad5" title="#ff6ad5"></button>
+            <button type="button" class="se-mg-swatch" data-color="#00f5d4" style="--mg-c:#00f5d4" title="#00f5d4"></button>
+            <button type="button" class="se-mg-swatch" data-color="#5c9cff" style="--mg-c:#5c9cff" title="#5c9cff"></button>
+            <button type="button" class="se-mg-swatch" data-color="#ff5f56" style="--mg-c:#ff5f56" title="#ff5f56"></button>
+            <button type="button" class="se-mg-swatch" data-color="#c3e88d" style="--mg-c:#c3e88d" title="#c3e88d"></button>
+            <button type="button" class="se-mg-swatch" data-color="#f8f8f2" style="--mg-c:#f8f8f2" title="#f8f8f2"></button>
+        </div>
+        <div class="se-mg-hex-row">
+            <span class="se-mg-hex-preview"></span>
+            <input type="text" class="se-mg-input se-mg-cat-hex" value="#ff6ad5" maxlength="7" spellcheck="false" autocomplete="off" title="Hex colour, e.g. #ff6ad5" />
+            <button type="button" class="se-mg-chip-btn se-mg-cat-picker" title="Open the colour picker">&#x1F3A8; Custom</button>
+        </div>
+    </div>
+    <div class="se-mg-dialog-error" aria-live="polite"></div>
+    <div class="se-mg-dialog-actions">
+        <button type="button" class="se-mg-chip-btn" data-mg-cat="cancel">Cancel</button>
+        <button type="button" class="se-mg-chip-btn se-mg-primary" data-mg-cat="create">Create</button>
+    </div>
+</div>

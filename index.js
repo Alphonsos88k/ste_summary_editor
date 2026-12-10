@@ -40,13 +40,15 @@ import { buildLocationBubbles } from './src/arcs/location-bubbles.js';
 import {
     renderMemoryGraph, destroyMemoryGraph, isMemoryGraphMounted, zoomMemoryGraph, fitMemoryGraph,
 } from './src/arcs/memory-graph.js';
+import { initGraphStore, handleCharacterChange } from './src/arcs/memory-graph-store.js';
+import { dropGraphEntries, shiftGraphEntries, remapGraphEntries } from './src/arcs/memory-graph-renumber.js';
 import {
     handleExport, updateLivePreview,
     renderFullPreview, copyToClipboard, updateScopeCounts,
     updateActScopeDropdown, downloadBySource, downloadAsZip, triggerDestructiveExport,
 } from './src/export/export.js';
 import { handleDatabankInject } from './src/export/databank.js';
-import { openMemoryCard, closeMemoryCard } from './src/export/memory-card.js';
+import { openMemoryBank, closeMemoryBank } from './src/export/memory-bank.js';
 import { rewordForRAG } from './src/integration/rag-reword.js';
 import { injectMagicWandOption } from './src/integration/magic-wand.js';
 import { bindKeyboardShortcuts, openKeyboardShortcutsPanel } from './src/core/keyboard.js';
@@ -280,6 +282,8 @@ jQuery(async () => {
 
     // Clear any stale persisted state — each page refresh starts fresh
     window.localforage?.removeItem(STORAGE_KEY);
+    // …except the Memory Graph, which is kept per character in its own store
+    initGraphStore().catch(err => console.warn('[Summary Editor] Memory graph load failed', err));
     // Load prompt defaults from configs/prompts/*.txt, then seed into state
     await loadPromptDefaults();
     seedDefaultPrompts();
@@ -300,7 +304,8 @@ jQuery(async () => {
         deleteEntry: async (num) => {
             if (!state.entries.has(num)) return;
             if (!await seConfirm(`Delete entry #${num}?`, { danger: true })) return;
-            snapshotState();
+            const snap = snapshotState();
+            dropGraphEntries([num]);
             state.entries.delete(num);
             state.selected.delete(num);
             state.modified.delete(num);
@@ -311,7 +316,10 @@ jQuery(async () => {
             renderTable();
             renderSelectionBar();
             document.dispatchEvent(new CustomEvent('se:entries-changed'));
-            pushUndo('Delete Entry', restoreSnapshot);
+            pushUndo('Delete Entry', () => {
+                restoreSnapshot(snap);
+                fullRefreshAfterUndo();
+            });
         },
     });
     bindTooltipEvents();
@@ -440,6 +448,8 @@ function openEditor() {
  */
 function closeEditor() {
     $('#se-modal-overlay').removeClass('active');
+    if ($('#se-minimap-overlay').hasClass('open')) toggleMinimap(); // UI state is ephemeral
+    destroyMemoryGraph();
     hideTooltip();
     closeEditPopover();
     closeAllPopovers();
@@ -707,6 +717,8 @@ function listenForCharacterSwap() {
         if (context?.eventSource && context?.event_types?.CHAT_CHANGED) {
             context.eventSource.on(context.event_types.CHAT_CHANGED, () => {
                 resetEditorState();
+                // Flushes the old character's graph save, then loads this character's graph
+                handleCharacterChange().catch(err => console.warn('[Summary Editor] Memory graph switch failed', err));
                 refreshBlockedState();
                 refreshCharSelect();
             });
@@ -729,6 +741,7 @@ function resetEditorState() {
     state.nextActId = 1;
     state.actColorIdx = 0;
     state.sourceFileNames = [];
+    // state.memoryGraph is NOT touched: it belongs to the character (memory-graph-store.js)
     state.lastAction = null;
     state.activeTab = 0;
     updateTabBadges();
@@ -740,7 +753,7 @@ function resetEditorState() {
     persistState();
 
     closeChatFilesManager();
-    closeMemoryCard();
+    closeMemoryBank();
     closeCodex();
     destroyMemoryGraph();
     document.dispatchEvent(new CustomEvent('se:timeline-view-reset'));
@@ -767,10 +780,12 @@ async function handleClearAll() {
     state.nextActId = 1;
     state.actColorIdx = 0;
     state.sourceFileNames = [];
+    // The Memory Graph survives Clear All (per-character data); unlinked story nodes of the
+    // cleared entries drop out on the next story sync.
     state.fileRawContent.clear();
     closeIngestSplit();
     closeChatFilesManager();
-    closeMemoryCard();
+    closeMemoryBank();
     closeCodex();
     destroyMemoryGraph();
     document.dispatchEvent(new CustomEvent('se:timeline-view-reset'));
@@ -1169,6 +1184,7 @@ function insertNewEntry() {
         // Update causality keys and values
         shiftCausalityNum(n, newNum);
     }
+    shiftGraphEntries(afterNum, 1);
 
     // Insert blank entry at afterNum + 1
     const newNum = afterNum + 1;
@@ -1398,6 +1414,7 @@ async function doSimpleMerge() {
     });
 
     // Remove all other selected entries
+    dropGraphEntries(nums.slice(1));
     for (const n of nums.slice(1)) {
         state.entries.delete(n);
         delete state.causality[n];
@@ -1449,6 +1466,7 @@ async function doMergeRange(from, to) {
     const targetActId = resolveEarliestAct(toMerge);
     const mergedEntry = buildMergedEntry(lo, toMerge, targetActId);
 
+    remapGraphEntries(n => (n > hi ? n - (hi - lo) : n), toMerge.map(e => e.num).filter(n => n !== lo));
     removeMergedFromState(lo, hi);
     const newEntries = renumberAbove(hi, hi - lo);
 
@@ -1745,7 +1763,7 @@ function bindExportEvents() {
     $('#se-btn-export-zip').on('click', downloadAsZip);
     $('#se-btn-destructive-export').on('click', triggerDestructiveExport);
     $('#se-btn-databank-inject').on('click', handleDatabankInject);
-    $('#se-btn-memory-card').on('click', openMemoryCard);
+    $('#se-btn-memory-bank').on('click', openMemoryBank);
 
     $('#se-btn-copy-clipboard').on('click', copyToClipboard);
 

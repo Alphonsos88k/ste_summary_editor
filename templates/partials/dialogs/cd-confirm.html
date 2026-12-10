@@ -4,8 +4,9 @@
 </div>
 <div class="se-fr-body">
     <p class="se-cd-msg">{{message}}</p>
+    <label class="se-cd-toggle" {{toggleHidden}}><input type="checkbox" class="se-cd-toggle-input" /> <span>{{toggleLabel}}</span></label>
     <div class="se-cd-actions">
         <button class="se-btn se-btn-sm se-cd-cancel">Cancel</button>
-        <button class="{{okCls}}">Confirm</button>
+        <button class="{{okCls}}">{{okLabel}}</button>
     </div>
 </div>

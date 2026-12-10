@@ -48,8 +48,8 @@
 | **Causal Links** | Link entries by range; chain pills; Link Merge chains irreversibly |
 | **Timeline Diagram** | Monthly-grouped top/bottom alternating layout; dated entries grouped by month |
 | **Location Bubbles** | Physics-based bubble cluster chart — bubble size ∝ location visit frequency |
-| **Memory Graph** | Directed network of locations, acts, travel and causal links (vis-network); double-click a node to rename a location/act or edit an entry — undoable |
-| **Memory Card** | Export tab → 🧠 Memory Card: compiles a clean, folder-structured zip (character / timeline / clusters per act / locations + relationships / misc) with a live size & token preview; **Replace in Databank** swaps the previous card's files for the new ones (notes never exported) |
+| **Memory Graph** | Hand-built knowledge graph (vis-network) for untangling a long RP: entries, locations and acts appear as nodes automatically, every relationship is yours — right-click to create nodes / categories, Shift+drag or "Link from here" to draw labelled directed links, add context nodes, double-click to edit. Saved with your data, undoable, no AI tokens |
+| **Memory Bank** | Export tab → 🧠 Memory Bank: exports your curated Memory Graph as a clean, folder-structured zip — one self-contained file per **linked** node (character / locations / acts / entries / items / factions / lore / misc/&lt;custom category&gt;), `timeline/events.txt`, and one file per connected cluster, each listing its relationships. Summary-derived files can be added under `summaries/`. Live size & token preview; **Replace in Databank** swaps the previous bank's files for the new ones (unlinked nodes and notes never exported) |
 | **Export** | `.txt` / `.json` / `.yaml`; scoped; re-export to source; zip; databank inject; per-arc inject |
 | **File-Range System** | Maps source files to export chunks; stats bar segments; golden-angle colors; Output Planner panel |
 | **Output Planner** | Utils → 📂 Output Planner: estimated export sizes, size bars, split/merge/auto-balance ranges |
@@ -151,7 +151,7 @@ bash scripts/deploy.sh --clean
 - **Minimap** — colour-coded grid of all entries; click any cell for a content popover
 - **Timeline view** — monthly-grouped, alternating above/below axis, causality arrows
 - **Location Bubbles** — physics-based bubble cluster chart by visit frequency
-- **Memory Graph** — glowing force-directed network: location nodes sized by visits, act hubs, travel arrows between consecutive locations, optional entry nodes with causal links; filters, search, fit, explode; double-click to edit (renames bulk-update entries, undoable)
+- **Memory Graph** — glowing, hand-curated network: story entries/locations/acts are mirrored in as nodes (deleted ones stay gone until restored), you add your own nodes, categories (8 built-in + custom colours) and labelled directed relationships by hand; category pills with overflow, search, fit, explode, physics; your layout is saved
 - **Utils panel** — Find & Replace (with fuzzy mode + threshold slider), Story Index, Tag Browser, Causal Links, Range Colors, **Output Planner**, **Bulk Refine**
 - **Output Planner** — view estimated export sizes per file range; split at entry boundary, merge, or auto-balance
 - **System Prompts Hub** — view and edit all LLM prompts; shows which feature each prompt belongs to
@@ -165,7 +165,7 @@ bash scripts/deploy.sh --clean
 - Scope: all / current arc / selected entries
 - Destinations: source folder, browser download, custom path, zip
 - Databank inject (ST attachment API); per-arc inject; auto-inject on export
-- **🧠 Memory Card** — curated folder-structured export (zip) and one-click Databank replace
+- **🧠 Memory Bank** — Memory Graph → folder-structured memory bank (zip) and one-click Databank replace
 - Live and full preview; copy to clipboard
 
 </details>
@@ -230,12 +230,21 @@ summary-editor/
 │   │   ├── arcs.js             Arc list/detail panel, color swatch, minimap grid
 │   │   ├── color-picker.js     iro.js wrapper — Box+Hue layout, HEX/HSL/RGB dropdown
 │   │   ├── location-bubbles.js Physics bubble chart — gravity + repulsion simulation
-│   │   ├── memory-graph.js     Memory Graph view — vis-network mount/refresh/destroy
-│   │   ├── memory-graph-data.js Pure graph builder (nodes/edges/stats) — no DOM
+│   │   ├── memory-graph.js     Memory Graph view — vis-network mount/refresh/destroy, story sync
+│   │   ├── memory-graph-model.js Pure graph model (nodes/edges/categories, sync) — no DOM
+│   │   ├── memory-graph-data.js Pure story item lister (entries/locations/acts)
 │   │   ├── memory-graph-style.js vis node/edge styling + network options
-│   │   ├── memory-graph-toolbar.js Filters, Fit, Explode, Physics, search
-│   │   ├── memory-graph-editor.js Inline double-click node editor
-│   │   ├── memory-graph-edits.js Applies edits to entries/acts with undo
+│   │   ├── memory-graph-layout.js Saved positions, settle/explode physics
+│   │   ├── memory-graph-edits.js Commits graph edits (snapshot + undo + persist)
+│   │   ├── memory-graph-commands.js Named undoable graph operations
+│   │   ├── memory-graph-session.js Live instance, templates, Esc stack
+│   │   ├── memory-graph-toolbar.js Category pills + overflow, search, Fit/Explode/Physics
+│   │   ├── memory-graph-menu.js Floating context menu renderer
+│   │   ├── memory-graph-context-menu.js Right-click items for canvas/node/link
+│   │   ├── memory-graph-link.js Shift+drag and click-to-link gestures
+│   │   ├── memory-graph-edge-popover.js Relationship label + context node popover
+│   │   ├── memory-graph-editor.js Inline node editor (name, text, category)
+│   │   ├── memory-graph-category-dialog.js New category dialog
 │   │   └── vis-loader.js       Lazy vis-network loader (lib/ then CDN)
 │   │
 │   ├── editor/
@@ -248,11 +257,15 @@ summary-editor/
 │   ├── export/
 │   │   ├── export.js           Format/scope selector, preview, download, zip, databank
 │   │   ├── databank.js         ST attachment API inject — per-arc and full; auto-inject
-│   │   ├── memory-card.js      Memory Card panel — preview tree, download, Databank replace
-│   │   ├── memory-card-data.js Pure card compiler (files from entries/acts/causality/supp files)
-│   │   ├── memory-card-places.js locations.txt + relationships.txt builders
-│   │   ├── memory-card-utils.js Sorting, sanitising, naming helpers
-│   │   └── memory-card-databank.js Upload new card, remove the previous card's files
+│   │   ├── memory-bank.js      Memory Bank panel — folder checklist, preview tree, download, Databank replace
+│   │   ├── memory-bank-data.js Pure bank compiler (graph files + optional summaries + README)
+│   │   ├── memory-bank-graph.js Memory Graph → per-node files, events timeline, cluster files
+│   │   ├── memory-bank-graph-read.js Tolerant graph reader, linked nodes, clusters
+│   │   ├── memory-bank-summaries.js Optional summaries/ files (timeline, acts, locations, supp files)
+│   │   ├── memory-bank-places.js summaries/locations.txt + relationships.txt builders
+│   │   ├── memory-bank-dates.js Date parsing and chronological sorting
+│   │   ├── memory-bank-utils.js Sanitising, sizes, Databank naming/matching, preview tree
+│   │   └── memory-bank-databank.js Upload new bank, remove the previous bank's files
 │   │
 │   ├── analysis/
 │   │   ├── conflict-detection.js  LLM conflict check, severity chips, story context generation

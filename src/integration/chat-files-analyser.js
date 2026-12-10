@@ -12,6 +12,7 @@ import { loadTemplate, fillTemplate } from '../core/template-loader.js';
 import { logLLMCall } from '../core/llm-history.js';
 import { EXT_PATH, TEMPLATES } from '../core/constants.js';
 import { shiftEntriesUp } from '../table/reorder.js';
+import { dropGraphEntries, remapGraphEntries, swapGraphEntries } from '../arcs/memory-graph-renumber.js';
 import { renderTable } from '../table/table.js';
 import { detectGaps } from '../ingest/gap-detection.js';
 
@@ -954,6 +955,7 @@ function _stageSwap(numA, numB) {
     const b = state.entries.get(numB);
     if (!a || !b) throw new Error(`Entry #${numA} or #${numB} not found`);
     [a.content, b.content] = [b.content, a.content];
+    swapGraphEntries(numA, numB); // the graph follows the content
     state.modified.add(numA);
     state.modified.add(numB);
     renderTable();
@@ -981,10 +983,29 @@ function _stageMoveBackward(numFrom, numAfter, moving, proposed) {
     state.modified.add(numAfter + 1);
 }
 
+/**
+ * Old → new entry numbers for `_stageMove` (forward: the entries between slide down one;
+ * backward: they slide up one).
+ * @returns {(n: number) => number}
+ */
+function _moveMapping(numFrom, numAfter) {
+    if (numFrom < numAfter) {
+        return n => {
+            if (n === numFrom) return numAfter;
+            return n > numFrom && n <= numAfter ? n - 1 : n;
+        };
+    }
+    return n => {
+        if (n === numFrom) return numAfter + 1;
+        return n > numAfter && n < numFrom ? n + 1 : n;
+    };
+}
+
 function _stageMove(numFrom, numAfter, proposed = null) {
     if (!state.entries.has(numFrom)) throw new Error(`Entry #${numFrom} not found`);
     if (numFrom === numAfter || numFrom === numAfter + 1) return;
     const moving = { ...state.entries.get(numFrom) };
+    remapGraphEntries(_moveMapping(numFrom, numAfter));
     if (numFrom < numAfter) {
         _stageMoveForward(numFrom, numAfter, moving, proposed);
     } else {
@@ -1002,6 +1023,7 @@ function _stageMerge(numKeep, numRemove) {
     state.modified.add(numKeep);
     if (remove.actId) state.acts.get(remove.actId)?.entryNums.delete(numRemove);
     state.entries.delete(numRemove);
+    dropGraphEntries([numRemove]);
     state.selected.delete(numRemove);
     state.modified.delete(numRemove);
     shiftEntriesUp(numRemove, -1);

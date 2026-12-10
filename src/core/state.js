@@ -24,6 +24,8 @@
  */
 
 import { STORAGE_KEY } from './constants.js';
+import { createEmptyGraph } from '../arcs/memory-graph-schema.js';
+import { captureEntryRefs, restoreEntryRefs } from '../arcs/memory-graph-sync.js';
 
 /**
  * The global application state object.
@@ -157,6 +159,15 @@ export const state = {
 
     /** @type {Object<number, string>} Last accepted content per entry, before the most recent AI revision — session-only */
     prevContent: {},
+
+    /**
+     * Hand-built Memory Graph of the current character. NOT part of persistState/snapshots:
+     * it has its own per-character store (src/arcs/memory-graph-store.js) and its own undo
+     * (memory-graph-edits.js). Survives Clear All. Always replaced, never mutated in place.
+     * Shape and mutators: src/arcs/memory-graph-model.js.
+     * @type {ReturnType<typeof createEmptyGraph>}
+     */
+    memoryGraph: createEmptyGraph(),
 };
 
 /**
@@ -217,6 +228,9 @@ export function snapshotState() {
         actColorIdx:     state.actColorIdx,
         conflicts:       { ...state.conflicts },
         fileRawContent:  new Map(state.fileRawContent),
+        // Only which node points at which entry: entry undo must re-point story nodes after a
+        // renumbering, but never roll back the graph itself (positions, links, categories).
+        graphEntryRefs:  captureEntryRefs(state.memoryGraph),
     };
 }
 
@@ -238,5 +252,22 @@ export function restoreSnapshot(snap) {
     state.actColorIdx     = snap.actColorIdx;
     state.conflicts       = snap.conflicts;
     state.fileRawContent  = snap.fileRawContent;
+    _restoreGraphEntryRefs(snap.graphEntryRefs);
+}
+
+/** Called after an entry undo re-pointed graph nodes (the graph store saves then). */
+let _onGraphRefsRestored = () => {};
+
+/** @param {() => void} fn - registered by memory-graph-store.js */
+export function setGraphRefsRestoredListener(fn) {
+    _onGraphRefsRestored = fn || (() => {});
+}
+
+function _restoreGraphEntryRefs(captured) {
+    if (!captured) return;
+    const next = restoreEntryRefs(state.memoryGraph, captured);
+    if (next === state.memoryGraph) return;
+    state.memoryGraph = next;
+    _onGraphRefsRestored();
 }
 

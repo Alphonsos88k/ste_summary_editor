@@ -16,6 +16,7 @@ import { detectGaps } from '../ingest/gap-detection.js';
 import { shiftRangeEntryNums } from '../ingest/file-ranges.js';
 import { renderTable, renderSelectionBar } from './table.js';
 import { seAlert, sePrompt } from '../core/dialogs.js';
+import { remapGraphEntries, shiftGraphEntries, swapGraphEntries } from '../arcs/memory-graph-renumber.js';
 
 /**
  * Move selected entries to before a target position.
@@ -83,6 +84,7 @@ export function swapEntries(numA, numB) {
     // Update act entry sets
     updateActEntryNums(oldA.actId, numA, numB);
     updateActEntryNums(oldB.actId, numB, numA);
+    swapGraphEntries(numA, numB);
 
     state.lastAction = {
         description: `Swap entry #${numA} ↔ #${numB}`,
@@ -96,6 +98,7 @@ export function swapEntries(numA, numB) {
             }
             if (oldA.actId) state.acts.get(oldA.actId)?.entryNums.add(numA);
             if (oldB.actId) state.acts.get(oldB.actId)?.entryNums.add(numB);
+            swapGraphEntries(numA, numB);
             detectGaps();
             renderTable();
             persistState();
@@ -173,6 +176,7 @@ function renumberEntries(orderedNums) {
         if (newNum != null) newSelected.add(newNum);
     }
     state.selected = newSelected;
+    remapGraphEntries(numMapping);
 
     const moveDesc = numMapping.size === 1
         ? `Move entry #${[...numMapping.keys()][0]} to position #${[...numMapping.values()][0]}`
@@ -186,6 +190,7 @@ function renumberEntries(orderedNums) {
                 if (act) act.entryNums = nums;
             }
             state.selected.clear();
+            remapGraphEntries(new Map([...numMapping].map(([from, to]) => [to, from])));
             detectGaps();
             renderTable();
             renderSelectionBar();
@@ -201,7 +206,8 @@ function renumberEntries(orderedNums) {
 
 /**
  * Shift all entries with num > aboveNum upward by `count` positions.
- * Updates act entryNums, causality, gaps, selection, and state.modified.
+ * Updates act entryNums, causality, file ranges, Memory Graph entry nodes, gaps, selection,
+ * and state.modified. A negative `count` shifts down (the caller removed the freed entry first).
  * Does NOT persist or re-render — caller must do so.
  *
  * @param {number} aboveNum - Entries strictly above this number get shifted.
@@ -212,14 +218,19 @@ export function shiftEntriesUp(aboveNum, count) {
     shiftActEntryNums(aboveNum, count);
     shiftCausalityKeys(aboveNum, count);
     shiftRangeEntryNums(aboveNum, count);
+    shiftGraphEntries(aboveNum, count);
     state.gaps     = state.gaps.map(g => (g > aboveNum ? g + count : g));
     state.selected = shiftNumSet(state.selected, aboveNum, count);
     state.modified = shiftNumSet(state.modified, aboveNum, count);
 }
 
+/** Keys above `aboveNum`, ordered so moving them one by one never overwrites a key not yet moved. */
+function keysToShift(keys, aboveNum, count) {
+    return keys.filter(k => k > aboveNum).sort((a, b) => (count > 0 ? b - a : a - b));
+}
+
 function shiftEntryKeys(aboveNum, count) {
-    const keysDesc = [...state.entries.keys()].filter(k => k > aboveNum).sort((a, b) => b - a);
-    for (const k of keysDesc) {
+    for (const k of keysToShift([...state.entries.keys()], aboveNum, count)) {
         const entry = state.entries.get(k);
         const newK = k + count;
         entry.num = newK;
@@ -239,9 +250,7 @@ function shiftActEntryNums(aboveNum, count) {
 }
 
 function shiftCausalityKeys(aboveNum, count) {
-    const causalKeysDesc = Object.keys(state.causality).map(Number)
-        .filter(k => k > aboveNum).sort((a, b) => b - a);
-    for (const k of causalKeysDesc) {
+    for (const k of keysToShift(Object.keys(state.causality).map(Number), aboveNum, count)) {
         state.causality[k + count] = state.causality[k];
         delete state.causality[k];
     }
