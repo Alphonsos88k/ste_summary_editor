@@ -1,31 +1,34 @@
 <div class="se-mg-root" id="se-mg-root">
-    <div class="se-mg-toolbar">
-        <div class="se-mg-group" role="group" aria-label="Show node types">
-            <button type="button" class="se-mg-btn se-mg-filter se-mg-on" data-mg-filter="location" title="Show / hide location nodes"><span class="se-mg-dot se-mg-dot-location"></span>Locations</button>
-            <button type="button" class="se-mg-btn se-mg-filter se-mg-on" data-mg-filter="act" title="Show / hide act hubs"><span class="se-mg-dot se-mg-dot-act"></span>Acts</button>
-            <button type="button" class="se-mg-btn se-mg-filter" data-mg-filter="entry" title="Show / hide individual entries and their causal links"><span class="se-mg-dot se-mg-dot-entry"></span>Entries</button>
+    <div class="se-mg-toolbar" role="toolbar" aria-label="Memory Graph">
+        <div class="se-mg-filters" role="group" aria-label="Show categories">
+            <span class="se-mg-tb-label" title="Click a category to show / hide its nodes &#183; right-click for more">&#x25C9; Show</span>
+            <div class="se-mg-pills" id="se-mg-pills"></div>
+            <button type="button" class="se-mg-pill se-mg-more" id="se-mg-more" data-mg-action="more" title="All categories &#8212; pick one to bring it to the front" aria-haspopup="menu"><span class="se-mg-more-dots">&#x22EF;</span><span class="se-mg-more-count"></span></button>
         </div>
-        <div class="se-mg-group">
-            <button type="button" class="se-mg-btn" data-mg-action="fit" title="Fit the whole graph in view">&#x2922; Fit</button>
-            <button type="button" class="se-mg-btn" data-mg-action="explode" title="Scatter every node from the centre and let physics re-settle">&#x1F4A5; Explode</button>
-            <button type="button" class="se-mg-btn se-mg-on" data-mg-action="physics" title="Toggle live physics (floating nodes)">&#x269B; Physics</button>
+        <span class="se-mg-divider" aria-hidden="true"></span>
+        <label class="se-mg-search-wrap" title="Type a name and press Enter to fly to it">
+            <span class="se-mg-search-icon" aria-hidden="true">&#x2315;</span>
+            <input type="search" class="se-mg-search" id="se-mg-search" placeholder="Find node&#8230;" autocomplete="off" spellcheck="false" />
+        </label>
+        <span class="se-mg-status" id="se-mg-status" title="Linked nodes are the ones the Memory Bank export uses"></span>
+        <span class="se-mg-divider" aria-hidden="true"></span>
+        <div class="se-mg-seg" role="group" aria-label="View">
+            <button type="button" class="se-mg-seg-btn" data-mg-action="fit" title="Fit the whole graph in view">&#x2922;<span>Fit</span></button>
+            <button type="button" class="se-mg-seg-btn" data-mg-action="explode" title="Scatter every node from the centre and let physics re-settle (rearranges your layout)">&#x2739;<span>Explode</span></button>
+            <button type="button" class="se-mg-seg-btn" data-mg-action="physics" title="Live physics: nodes float and push each other" aria-pressed="false">&#x269B;<span>Physics</span></button>
         </div>
-        <input type="search" class="se-mg-search" id="se-mg-search" placeholder="Find node&#8230;" title="Type a name and press Enter to focus it" autocomplete="off" spellcheck="false" />
-        <div class="se-mg-legend" aria-label="Edge legend">
-            <span class="se-mg-leg se-mg-leg-travel" title="Location → location: the story moved here next">&#x2192; travel</span>
-            <span class="se-mg-leg se-mg-leg-visited" title="Act → location: the act visits this place">&#x2192; visited</span>
-            <span class="se-mg-leg se-mg-leg-caused" title="Entry → entry causal link (shown with Entries)">&#x21E2; caused</span>
-        </div>
-        <span class="se-mg-status" id="se-mg-status"></span>
+        <span class="se-mg-divider" aria-hidden="true"></span>
+        <button type="button" class="se-mg-reset-btn" data-mg-action="reset" title="Reset the graph: delete every hand-made node, link, custom category and layout for this character (asks first; entries are not affected)">&#x21BA;<span>Reset</span></button>
     </div>
-    <div class="se-mg-stage">
+    <div class="se-mg-stage" id="se-mg-stage">
         <div class="se-mg-host" id="se-mg-host"></div>
         <div class="se-mg-message" id="se-mg-message" hidden>
             <span class="se-mg-message-loading">Loading graph engine&#8230;</span>
-            <span class="se-mg-message-empty">Nothing to map yet &#8212; give entries locations or acts, or switch on Entries.</span>
-            <span class="se-mg-message-filtered">All node types are hidden &#8212; switch one on above.</span>
+            <span class="se-mg-message-empty"><b>Right-click to create your first node</b><br />Story entries, locations and acts appear here automatically once you ingest summaries.</span>
+            <span class="se-mg-message-filtered">Every node is hidden &#8212; switch a category back on in the toolbar.</span>
             <span class="se-mg-message-error">Could not load vis-network (no lib/vis-network.min.js and the CDN is unreachable).</span>
         </div>
-        <div class="se-mg-hint">Double-click a node to edit &#183; drag to move &#183; scroll to zoom</div>
+        <div class="se-mg-banner" id="se-mg-link-banner" hidden>&#x1F517; Click a node to link&#8230; <kbd>Esc</kbd> cancels</div>
+        <div class="se-mg-hint">Right-click: menu &#183; double-click: edit &#183; <kbd>Shift</kbd>+drag: link &#183; scroll: zoom</div>
     </div>
 </div>

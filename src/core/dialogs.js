@@ -61,19 +61,40 @@ export async function seAlert(message, title = 'Summary Editor') {
 /**
  * Styled confirm panel. Resolves true (confirm) or false (cancel/dismiss).
  * @param {string} message
- * @param {{ title?: string, danger?: boolean }} [opts]
+ * @param {{ title?: string, danger?: boolean, okLabel?: string }} [opts]
  * @returns {Promise<boolean>}
  */
-export async function seConfirm(message, { title = 'Confirm', danger = false } = {}) {
+export async function seConfirm(message, opts = {}) {
+    const { ok } = await seConfirmToggle(message, opts);
+    return ok;
+}
+
+/**
+ * Confirm panel with an optional checkbox. When `toggle` is given, the checkbox is shown and
+ * `toggle.message(checked)` (if provided) rewrites the message each time it is flipped.
+ * @param {string} message
+ * @param {{ title?: string, danger?: boolean, okLabel?: string,
+ *           toggle?: { label: string, checked?: boolean, message?: (checked: boolean) => string } }} [opts]
+ * @returns {Promise<{ ok: boolean, checked: boolean }>}
+ */
+export async function seConfirmToggle(message, { title = 'Confirm', danger = false, okLabel = 'Confirm', toggle } = {}) {
     await _ensureTemplates();
     return new Promise(resolve => {
         const okCls = `se-btn se-btn-sm se-cd-ok${danger ? ' se-btn-danger' : ' se-btn-primary'}`;
         const el = _mount(fillTemplate(_confirmTmpl, {
-            title:   escHtml(title),
-            message: escHtml(message),
+            title:        escHtml(title),
+            message:      escHtml(message),
             okCls,
+            okLabel:      escHtml(okLabel),
+            toggleHidden: toggle ? '' : 'hidden',
+            toggleLabel:  escHtml(toggle?.label ?? ''),
         }));
-        const done = v => { el.remove(); resolve(v); };
+        const box = /** @type {HTMLInputElement} */ (el.querySelector('.se-cd-toggle-input'));
+        box.checked = !!toggle?.checked;
+        if (toggle?.message) {
+            box.addEventListener('change', () => { el.querySelector('.se-cd-msg').textContent = toggle.message(box.checked); });
+        }
+        const done = ok => { el.remove(); resolve({ ok, checked: box.checked }); };
         el.querySelector('.se-cd-ok').addEventListener('click', () => done(true));
         el.querySelector('.se-cd-cancel').addEventListener('click', () => done(false));
         el.querySelector('.se-cd-dismiss').addEventListener('click', () => done(false));

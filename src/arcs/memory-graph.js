@@ -1,37 +1,43 @@
 /**
  * @module memory-graph
- * @description Editable, directed Memory Graph rendered with vis-network in the
- * Edit tab's timeline canvas (`#se-timeline-canvas`). Third view next to the
- * Timeline and Location Bubbles views.
+ * @description Hand-built Memory Graph rendered with vis-network in the Edit tab's
+ * timeline canvas (`#se-timeline-canvas`), third view next to Timeline and Locations.
  *
- * Data comes from memory-graph-data.js (pure), styling from memory-graph-style.js,
- * double-click editing from memory-graph-editor.js + memory-graph-edits.js.
+ * It renders ONLY `state.memoryGraph` (memory-graph-model.js). Story entries, locations
+ * and acts are mirrored in as nodes automatically (story sync), but every relationship is
+ * drawn by the user: right-click menus, Shift+drag / "Link from here", the edge popover,
+ * the inline node editor and the category dialog live in their own memory-graph-* modules.
  *
- * Ephemeral by design: filters, positions and the vis instance live only in this
- * module and are dropped by `destroyMemoryGraph()` (view switch, panel close, Clear All).
+ * Ephemeral by design: the vis instance, camera, category filters and open sub-UIs are
+ * dropped by `destroyMemoryGraph()` (view switch, Act Map close, editor close, Clear All).
+ * The graph itself — nodes, links, categories, positions — is per-character user data in
+ * `state.memoryGraph`, saved by memory-graph-store.js; Clear All does not erase it.
  */
 
 import { state } from '../core/state.js';
 import { TEMPLATES } from '../core/constants.js';
 import { loadTemplate } from '../core/template-loader.js';
-import { buildMemoryGraphData, filterMemoryGraph } from './memory-graph-data.js';
-import { toVisItems, buildNetworkOptions } from './memory-graph-style.js';
+import { getNode } from './memory-graph-model.js';
+import { syncStoryNodes } from './memory-graph-sync.js';
+import { toVisItems, buildNetworkOptions, UNCATEGORIZED } from './memory-graph-style.js';
 import { loadVisNetwork } from './vis-loader.js';
-import { openNodeEditor, closeNodeEditor, repositionNodeEditor } from './memory-graph-editor.js';
-import { bindMemoryGraphToolbar } from './memory-graph-toolbar.js';
-import { applyMemoryGraphEdit } from './memory-graph-edits.js';
+import { saveGraphQuietly, setGraphRefresher } from './memory-graph-edits.js';
+import { startSession, endSession, getSession, preloadMgTemplates, htmlToElement } from './memory-graph-session.js';
+import { initLayout, teardownLayout, placeItems, settleNodes, explode, setPhysics, schedulePositionSave } from './memory-graph-layout.js';
+import { bindMemoryGraphToolbar, renderCategoryPills, setStats, setPhysicsIndicator, getHiddenCategories, resetToolbarState } from './memory-graph-toolbar.js';
+import { bindLinkGestures, unbindLinkGestures, handleLinkClick, drawLinkPreview, cancelLink } from './memory-graph-link.js';
+import { openGraphContextMenu, createNodeAndEdit } from './memory-graph-context-menu.js';
+import { closeMenu } from './memory-graph-menu.js';
+import { openNodeEditor, flushNodeEditor, repositionNodeEditor } from './memory-graph-editor.js';
+import { openEdgePopover, closeEdgePopover, repositionEdgePopover } from './memory-graph-edge-popover.js';
+import { closeCategoryDialog } from './memory-graph-category-dialog.js';
+import { linkNodes, currentStoryItems } from './memory-graph-commands.js';
+import { confirmAndResetGraph } from './memory-graph-reset.js';
 
 /** @typedef {'loading'|'empty'|'filtered'|'error'|null} MgMessage */
 
-const DEFAULT_FILTERS = Object.freeze({ location: true, act: true, entry: false });
-const SPAWN_RADIUS = 24;
-
-/**
- * Live instance. `net`/`nodes`/`edges` stay null while vis is loading.
- * @type {{ root: Element, host: Element, canvas: Element, net: any, nodes: any, edges: any, semantic: Map<string, any> } | null}
- */
+/** @type {{ root: HTMLElement, canvas: HTMLElement, stage: HTMLElement, host: HTMLElement, net: any, nodes: any, edges: any } | null} */
 let _g = null;
-let _filters = { ...DEFAULT_FILTERS };
 /** Bumped on every mount/destroy so a stale async render can bail out. */
 let _token = 0;
 
@@ -57,23 +63,26 @@ export async function renderMemoryGraph($canvas) {
     }
     destroyMemoryGraph();
     const token = ++_token;
-    let tmpl;
+    let shellHtml;
     try {
-        tmpl = await loadTemplate(TEMPLATES.MEMORY_GRAPH);
+        [shellHtml] = await Promise.all([loadTemplate(TEMPLATES.MEMORY_GRAPH), preloadMgTemplates()]);
     } catch (err) {
-        console.warn('[Summary Editor] Memory Graph template failed to load', err);
+        console.warn('[Summary Editor] Memory Graph templates failed to load', err);
         return;
     }
     if (token !== _token) return;
 
     canvas.replaceChildren();
     canvas.style.width = canvas.style.height = ''; // drop sizes left by the bubbles/timeline views
-    canvas.closest('.se-minimap-bottom')?.classList.add('se-mg-mode');
-    const shell = document.createElement('div');
-    shell.innerHTML = tmpl.trim();
-    const root = shell.firstElementChild;
+    _setGraphMode(canvas, true);
+    const root = htmlToElement(shellHtml);
     canvas.appendChild(root);
-    _g = { root, canvas, host: root.querySelector('#se-mg-host'), net: null, nodes: null, edges: null, semantic: new Map() };
+    _g = {
+        root, canvas,
+        stage: /** @type {HTMLElement} */ (root.querySelector('#se-mg-stage')),
+        host:  /** @type {HTMLElement} */ (root.querySelector('#se-mg-host')),
+        net: null, nodes: null, edges: null,
+    };
     _setMessage('loading');
 
     const visNs = await loadVisNetwork();
@@ -82,30 +91,43 @@ export async function renderMemoryGraph($canvas) {
     _createNetwork(visNs);
 }
 
-/**
- * Re-read state and patch the vis DataSets in place (positions of surviving nodes kept).
- * @param {Object<string, string>} [carry] - newNodeId → oldNodeId: spawn the new node where the old one was.
- */
-export function refreshMemoryGraph(carry = {}) {
+/** Re-sync the story, then patch the vis DataSets in place (on-screen positions kept). */
+export function refreshMemoryGraph() {
     if (!_g?.net) return;
-    const { items, stats, message } = _computeItems();
-    _syncDataSet(_g.nodes, _placeNewNodes(items.nodes, carry));
+    _syncStory();
+    const { items, modelById } = _computeItems();
+    const existing = new Set(_g.nodes.getIds());
+    const fresh = placeItems(items.nodes.filter(n => !existing.has(n.id)), modelById);
+    const keep = new Set(items.nodes.map(n => n.id));
+    const stale = _g.nodes.getIds().filter(id => !keep.has(id));
+    if (stale.length) _g.nodes.remove(stale);
+    _g.nodes.update([...items.nodes.filter(n => existing.has(n.id)), ...fresh.items]);
     _syncDataSet(_g.edges, items.edges);
-    _setStatus(stats);
-    _setMessage(message);
+    _updateChrome(items.nodes.length);
+    settleNodes(fresh.unplaced);
 }
 
-/** Tear down the vis instance and the shell; resets filters (UI state is ephemeral). */
+/** Tear down the vis instance, sub-UIs and the shell (UI state is ephemeral). */
 export function destroyMemoryGraph() {
     _token++;
-    closeNodeEditor();
+    if (getSession()) {
+        closeMenu();
+        closeCategoryDialog();
+        closeEdgePopover(true);
+        flushNodeEditor();
+        cancelLink();
+        teardownLayout();
+        unbindLinkGestures();
+    }
+    setGraphRefresher(null);
+    resetToolbarState();
+    endSession();
     if (_g?.net) _g.net.destroy();
     if (_g) {
         _g.root.remove();
-        _g.canvas.closest('.se-minimap-bottom')?.classList.remove('se-mg-mode');
+        _setGraphMode(_g.canvas, false);
     }
     _g = null;
-    _filters = { ...DEFAULT_FILTERS };
 }
 
 /** Zoom around the view centre (sidebar +/- buttons). @param {number} factor */
@@ -115,44 +137,94 @@ export function zoomMemoryGraph(factor) {
     _g.net.moveTo({ scale, animation: { duration: 220, easingFunction: 'easeOutQuad' } });
 }
 
-/** Animate the camera to show every node. */
+/** Animate the camera to show every visible node. */
 export function fitMemoryGraph() {
-    _g?.net?.fit({ animation: { duration: 650, easingFunction: 'easeInOutQuad' } });
+    if (_g?.net && _g.nodes.length) _g.net.fit({ animation: { duration: 650, easingFunction: 'easeInOutQuad' } });
 }
 
 // ─── Internals ───────────────────────────────────────────────────────────────
 
 function _createNetwork(visNs) {
-    const { items, stats, message } = _computeItems();
-    const nodes = new visNs.DataSet(items.nodes.map(n => ({ ...n, ..._spawnAtCentre() })));
+    _syncStory();
+    const { items, modelById } = _computeItems();
+    const placed = placeItems(items.nodes, modelById);
+    const nodes = new visNs.DataSet(placed.items);
     const edges = new visNs.DataSet(items.edges);
     const net = new visNs.Network(_g.host, { nodes, edges }, buildNetworkOptions());
     Object.assign(_g, { net, nodes, edges });
-
-    net.on('doubleClick', params => { if (params.nodes?.length) _openEditor(params.nodes[0]); });
-    net.on('afterDrawing', repositionNodeEditor);
-    net.once('stabilized', fitMemoryGraph);
-
+    startSession(_g);
+    setGraphRefresher(refreshMemoryGraph);
+    initLayout(on => setPhysicsIndicator(_g?.root, on));
+    _bindNetworkEvents(net);
+    bindLinkGestures(_onLink);
     bindMemoryGraphToolbar(_g.root, {
-        getFilters:   () => ({ ..._filters }),
-        setFilter:    (kind, on) => { _filters = { ..._filters, [kind]: on }; refreshMemoryGraph(); },
-        fit:          fitMemoryGraph,
-        explode:      _explode,
-        setPhysics:   on => net.setOptions({ physics: { enabled: on } }),
-        focusSearch:  _focusSearch,
+        fit: fitMemoryGraph,
+        explode: () => { explode(); net.once('stabilized', fitMemoryGraph); },
+        setPhysics: on => { setPhysics(on); setPhysicsIndicator(_g?.root, on); },
+        focusSearch: _focusSearch,
+        onVisibilityChange: refreshMemoryGraph,
+        reset: () => { confirmAndResetGraph(); },
     });
-    _setStatus(stats);
-    _setMessage(message);
+    _updateChrome(items.nodes.length);
+
+    if (placed.unplaced.length === placed.items.length && placed.items.length) {
+        settleNodes(placed.unplaced); // first open: the full burst from the centre
+        net.once('stabilized', fitMemoryGraph);
+    } else {
+        settleNodes(placed.unplaced);
+        if (placed.items.length) net.fit({ animation: false });
+    }
+}
+
+function _bindNetworkEvents(net) {
+    net.on('oncontext', (p) => {
+        p.event?.preventDefault?.();
+        cancelLink();
+        openGraphContextMenu(p.pointer.DOM, fitMemoryGraph);
+    });
+    net.on('doubleClick', (p) => {
+        if (p.nodes?.length) openNodeEditor(String(p.nodes[0]));
+        else if (p.edges?.length) openEdgePopover(String(p.edges[0]), 'edit');
+        else createNodeAndEdit(p.pointer.canvas);
+    });
+    net.on('click', p => handleLinkClick(p.nodes?.length ? String(p.nodes[0]) : undefined));
+    net.on('dragStart', closeMenu);
+    net.on('zoom', closeMenu);
+    net.on('dragEnd', (p) => { if (p.nodes?.length) schedulePositionSave(); });
+    net.on('stabilized', schedulePositionSave);
+    net.on('afterDrawing', (ctx) => {
+        repositionNodeEditor();
+        repositionEdgePopover();
+        drawLinkPreview(ctx);
+    });
+    _g.host.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+/** A drawn link: create it and ask for the relationship (an existing one opens for editing). */
+function _onLink(from, to) {
+    if (from === to) return; // self-loops are impossible (the link gestures never send one)
+    const edge = linkNodes(from, to);
+    if (edge) { openEdgePopover(edge.id, 'new'); return; }
+    const existing = state.memoryGraph.edges.find(e => e.from === from && e.to === to);
+    if (existing) openEdgePopover(existing.id, 'edit');
+}
+
+/** Mirror the story's entries / locations / acts into the graph (quiet, no undo). */
+function _syncStory() {
+    saveGraphQuietly(syncStoryNodes(state.memoryGraph, currentStoryItems()));
+}
+
+/** Graph view on/off: the bottom strip becomes the stage and takes the whole overlay. */
+function _setGraphMode(canvas, on) {
+    canvas.closest('.se-minimap-bottom')?.classList.toggle('se-mg-mode', on);
+    canvas.closest('#se-minimap-overlay')?.classList.toggle('se-mg-overlay', on);
 }
 
 function _computeItems() {
-    const full  = buildMemoryGraphData({ entries: state.entries.values(), acts: state.acts.values(), causality: state.causality });
-    const shown = filterMemoryGraph(full, _filters);
-    _g.semantic = new Map(shown.nodes.map(n => [n.id, n]));
-    /** @type {MgMessage} */
-    let message = null;
-    if (shown.nodes.length === 0) message = Object.values(_filters).some(Boolean) ? 'empty' : 'filtered';
-    return { items: toVisItems(shown), stats: full.stats, message };
+    const graph = state.memoryGraph;
+    const actColors = new Map([...state.acts.values()].map(a => [String(a.id), a.color?.bg || '']));
+    const items = toVisItems(graph, getHiddenCategories(), actColors);
+    return { items, modelById: new Map(graph.nodes.map(n => [n.id, n])) };
 }
 
 function _syncDataSet(ds, items) {
@@ -162,68 +234,37 @@ function _syncDataSet(ds, items) {
     ds.update(items);
 }
 
-/** New nodes spawn at their carried-over position, else bunched at the centre. */
-function _placeNewNodes(nodes, carry) {
-    const existing = new Set(_g.nodes.getIds());
-    const sources  = Object.values(carry).filter(id => existing.has(id));
-    const known    = sources.length ? _g.net.getPositions(sources) : {};
-    return nodes.map(n => {
-        if (existing.has(n.id)) return n;
-        const from = known[carry[n.id]];
-        return { ...n, ...(from ? { x: from.x, y: from.y } : _spawnAtCentre()) };
-    });
+function _updateChrome(shownCount) {
+    const graph = state.memoryGraph;
+    renderCategoryPills(_g.root);
+    setStats(_g.root, graph, shownCount);
+    /** @type {MgMessage} */
+    let message = null;
+    if (!graph.nodes.length) message = 'empty';
+    else if (!shownCount) message = 'filtered';
+    _setMessage(message);
 }
 
-function _spawnAtCentre() {
-    const a = Math.random() * Math.PI * 2;
-    const r = Math.random() * SPAWN_RADIUS;
-    return { x: Math.cos(a) * r, y: Math.sin(a) * r };
-}
-
-/** Pull every node back to the centre and let physics blow them apart again. */
-function _explode() {
-    if (!_g?.net) return;
-    for (const id of _g.nodes.getIds()) {
-        const p = _spawnAtCentre();
-        _g.net.moveNode(id, p.x, p.y);
-    }
-    _g.net.setOptions({ physics: { enabled: true } });
-    _g.net.moveTo({ position: { x: 0, y: 0 }, scale: 1, animation: false });
-    _g.net.startSimulation();
-    _g.net.once('stabilized', fitMemoryGraph);
-}
-
-/** @returns {boolean} Whether a node matched. */
+/** Fly to the best label (then text) match; reveals its category if it was hidden. @returns {boolean} */
 function _focusSearch(query) {
     const q = query.trim().toLowerCase();
     if (!q || !_g?.net) return false;
-    const nodes = [..._g.semantic.values()];
-    const hit = nodes.find(n => n.label.toLowerCase() === q) ?? nodes.find(n => n.label.toLowerCase().includes(q));
+    const nodes = state.memoryGraph.nodes;
+    const hit = nodes.find(n => n.label.toLowerCase() === q)
+        ?? nodes.find(n => n.label.toLowerCase().includes(q))
+        ?? nodes.find(n => n.text.toLowerCase().includes(q));
     if (!hit) return false;
+    const hidden = getHiddenCategories();
+    if (hidden.delete(hit.categoryId ?? UNCATEGORIZED)) refreshMemoryGraph();
+    if (!getNode(state.memoryGraph, hit.id) || !_g.nodes.get(hit.id)) return false;
     _g.net.selectNodes([hit.id]);
     _g.net.focus(hit.id, { scale: 1.4, animation: { duration: 600, easingFunction: 'easeInOutQuad' } });
     return true;
 }
 
-function _openEditor(nodeId) {
-    const node = _g?.semantic.get(nodeId);
-    if (!node) return;
-    const initialText = node.kind === 'entry' ? String(state.entries.get(node.ref)?.content ?? '') : node.label;
-    openNodeEditor({
-        net: _g.net, host: _g.host, node, initialText,
-        onSave: text => applyMemoryGraphEdit(node, text, refreshMemoryGraph),
-    });
-}
-
-function _setStatus(stats) {
-    const el = _g?.root.querySelector('#se-mg-status');
-    if (!el) return;
-    el.textContent = `${stats.locations} locations · ${stats.acts} acts · ${stats.transitions} moves · ${stats.causalLinks} causal`;
-}
-
 /** @param {MgMessage} kind */
 function _setMessage(kind) {
-    const el = _g?.root.querySelector('#se-mg-message');
+    const el = /** @type {HTMLElement} */ (_g?.root.querySelector('#se-mg-message'));
     if (!el) return;
     el.hidden = !kind;
     el.dataset.state = kind ?? '';

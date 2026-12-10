@@ -15,6 +15,7 @@ import { escHtml } from '../core/utils.js';
 import { detectGaps } from './gap-detection.js';
 import { renderTable, renderSelectionBar } from '../table/table.js';
 import { shiftEntriesUp } from '../table/reorder.js';
+import { dropGraphEntries } from '../arcs/memory-graph-renumber.js';
 import { loadTemplate, fillTemplate } from '../core/template-loader.js';
 import { TEMPLATES } from '../core/constants.js';
 const _SUPP_LABELS = {
@@ -260,6 +261,7 @@ function removeFilePlaceholders(fileName) {
         if (e?.actId) state.acts.get(e.actId)?.entryNums.delete(num);
         state.entries.delete(num);
     }
+    dropGraphEntries(nums); // the split's new entries take these numbers with different content
     return nums;
 }
 

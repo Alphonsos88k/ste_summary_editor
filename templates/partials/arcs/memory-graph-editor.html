@@ -1,5 +1,12 @@
-<div class="se-mg-editor se-mg-editor-{{kind}}" id="se-mg-editor">
-    <div class="se-mg-editor-label">{{caption}}</div>
-    <textarea class="se-mg-editor-input" rows="{{rows}}" spellcheck="{{spellcheck}}"></textarea>
-    <div class="se-mg-editor-hint">{{hint}}</div>
+<div class="se-mg-editor" id="se-mg-editor" style="--mg-c: {{color}}">
+    <div class="se-mg-editor-head">
+        <span class="se-mg-editor-caption">{{caption}}</span>
+        <select class="se-mg-editor-cat" title="Category"></select>
+    </div>
+    <input type="text" class="se-mg-editor-label" placeholder="Name &#8212; e.g. Captain Mira" spellcheck="false" autocomplete="off" />
+    <textarea class="se-mg-editor-text" rows="5" placeholder="What should be remembered about it&#8230;" spellcheck="true"></textarea>
+    <div class="se-mg-editor-foot">
+        <span class="se-mg-editor-hint">Enter (name) or Ctrl+Enter saves &#183; Esc cancels</span>
+        <button type="button" class="se-mg-chip-btn se-mg-editor-save">Save</button>
+    </div>
 </div>

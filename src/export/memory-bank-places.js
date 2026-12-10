@@ -1,21 +1,21 @@
 /**
- * @module memory-card-places
- * @description Builds the Memory Card `locations/` folder: per-location current
- * status (newest fact wins) and causal-link chains between entries.
+ * @module memory-bank-places
+ * @description Builds the Memory Bank `summaries/locations.txt` (per-location current
+ * status, newest fact wins) and `summaries/relationships.txt` (causal chains).
  *
  * Pure — no jQuery, DOM or SillyTavern access.
  */
 
-import { oneLine, snippet } from './memory-card-utils.js';
+import { oneLine, snippet } from './memory-bank-utils.js';
 
 /**
- * @typedef {{num: number, content: string, date: string, time: string, location: string, actId: number|null, act: string}} CardEntry
+ * @typedef {{num: number, content: string, date: string, time: string, location: string, actId: number|null, act: string}} BankEntry
  */
 
 /**
  * Group chronologically-sorted entries by location (case-insensitive).
- * @param {CardEntry[]} ordered
- * @returns {Array<{name: string, visits: number, first: CardEntry, last: CardEntry, lastIdx: number}>}
+ * @param {BankEntry[]} ordered
+ * @returns {Array<{name: string, visits: number, first: BankEntry, last: BankEntry, lastIdx: number}>}
  */
 function groupByLocation(ordered) {
     const groups = new Map();
@@ -40,7 +40,7 @@ function whenOf(entry) {
 
 /**
  * Build `locations.txt` — one block per place, most recently visited first.
- * @param {CardEntry[]} ordered - Entries in chronological order.
+ * @param {BankEntry[]} ordered - Entries in chronological order.
  * @returns {string|null} File content, or null when no entry has a location.
  */
 export function buildLocationsFile(ordered) {
@@ -128,7 +128,7 @@ function decomposeChains(out, indeg) {
 /**
  * Build `relationships.txt` — causal links as readable `#A → #B` chains.
  * @param {Record<number, number[]>} causality - effect → [causes].
- * @param {Map<number, CardEntry>} byNum
+ * @param {Map<number, BankEntry>} byNum
  * @returns {string|null} File content, or null when there are no valid links.
  */
 export function buildRelationshipsFile(causality, byNum) {

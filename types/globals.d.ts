@@ -240,6 +240,8 @@ interface Window {
     vis: any;
     /** localForage — bundled in lib/. Accessed as window.localforage in some paths. */
     localforage: any;
+    /** toastr — SillyTavern's toast notifications (absent in test harnesses). */
+    toastr: any;
 }
 
 // ─── Event augmentation ───────────────────────────────────────────────────────

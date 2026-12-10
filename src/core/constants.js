@@ -231,6 +231,10 @@ export const TEMPLATES = Object.freeze({
     ESG_PILL:                'partials/arcs/esg-pill',
     MEMORY_GRAPH:            'partials/arcs/memory-graph',
     MEMORY_GRAPH_EDITOR:     'partials/arcs/memory-graph-editor',
+    MEMORY_GRAPH_MENU_ITEM:  'partials/arcs/memory-graph-menu-item',
+    MEMORY_GRAPH_PILL:       'partials/arcs/memory-graph-pill',
+    MEMORY_GRAPH_EDGE_POPOVER: 'partials/arcs/memory-graph-edge-popover',
+    MEMORY_GRAPH_CATEGORY_DIALOG: 'partials/arcs/memory-graph-category-dialog',
     // prompts/
     EDIT_PROMPT_POPUP:       'partials/prompts/edit-prompt-popup',
     SYSTEM_PROMPT_HUB:       'partials/prompts/system-prompt-hub',
@@ -251,7 +255,7 @@ export const TEMPLATES = Object.freeze({
     FILES_PANEL:             'partials/shared/files-panel',
     FILE_RANGE_MANAGER:      'partials/shared/file-range-manager',
     // export/
-    MEMORY_CARD_PANEL:         'partials/export/memory-card-panel',
-    MEMORY_CARD_FOLDER_OPTION: 'partials/export/memory-card-folder-option',
-    MEMORY_CARD_TREE_ROW:      'partials/export/memory-card-tree-row',
+    MEMORY_BANK_PANEL:         'partials/export/memory-bank-panel',
+    MEMORY_BANK_FOLDER_OPTION: 'partials/export/memory-bank-folder-option',
+    MEMORY_BANK_TREE_ROW:      'partials/export/memory-bank-tree-row',
 });
