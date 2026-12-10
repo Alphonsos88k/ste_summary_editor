@@ -730,6 +730,8 @@
 
 /* ─── Custom Dialogs (seAlert / seConfirm / sePrompt) ──────── */
 .se-cd-msg { margin: 0 0 10px; font-size: 0.88em; color: var(--se-text); white-space: pre-wrap; line-height: 1.5; }
+/* Long confirm lists (e.g. Memory Card replace) scroll instead of running off-screen */
+.se-custom-dialog .se-cd-msg { max-height: 55vh; overflow-y: auto; overflow-wrap: anywhere; }
 .se-cd-input { margin-bottom: 10px; }
 .se-cd-actions { display: flex; justify-content: flex-end; gap: 6px; }
 

@@ -18,7 +18,7 @@ export default [
         $:           'readonly',
         jQuery:      'readonly',
         iro:         'readonly',
-        mermaid:     'readonly',
+        vis:         'readonly',
         localforage: 'readonly',
         Fuse:        'readonly',
         Diff:        'readonly',

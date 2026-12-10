@@ -1,0 +1,249 @@
+/* ============================================================
+   Memory Graph — vis-network knowledge graph in the timeline canvas
+   (src/arcs/memory-graph*.js, templates/partials/arcs/memory-graph*.html)
+   ============================================================ */
+
+/* ── Graph mode: turn the scrolling/zooming timeline viewport into a fixed stage ── */
+.se-minimap-bottom.se-mg-mode {
+    height: 340px;
+}
+.se-minimap-bottom.se-mg-mode.se-tl-expanded {
+    height: 100vh;
+}
+.se-mg-mode .se-timeline-viewport {
+    padding: 0;
+    overflow: hidden;
+    cursor: default;
+}
+.se-mg-mode .se-timeline-viewport:active {
+    cursor: default;
+}
+.se-mg-mode .se-timeline-canvas {
+    transform: none !important;   /* the timeline's CSS zoom never applies to the graph */
+    transition: none;
+    min-width: 0;
+    width: 100%;
+    height: 100%;
+}
+
+/* ── Root: sits below the 38px view bar and right of the 42px sidebar ── */
+.se-mg-root {
+    position: absolute;
+    inset: 38px 0 0 42px;
+    display: flex;
+    flex-direction: column;
+    background:
+        radial-gradient(ellipse at 50% 45%, rgba(174, 129, 255, 0.10), transparent 60%),
+        radial-gradient(ellipse at 20% 80%, rgba(102, 217, 232, 0.07), transparent 55%),
+        radial-gradient(ellipse at 85% 15%, rgba(249, 38, 114, 0.07), transparent 50%),
+        #1a1b16;
+    font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+    color: #f8f8f2;
+}
+
+/* ── Toolbar ── */
+.se-mg-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 5px 8px;
+    border-bottom: 1px solid rgba(117, 113, 94, 0.25);
+    background: rgba(20, 21, 17, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    font-size: 11px;
+    z-index: 2;
+}
+.se-mg-group {
+    display: flex;
+    gap: 4px;
+}
+.se-mg-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid rgba(117, 113, 94, 0.45);
+    border-radius: 11px;
+    background: rgba(39, 40, 34, 0.85);
+    color: #a59f85;
+    font: inherit;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+.se-mg-btn:hover {
+    color: #f8f8f2;
+    border-color: rgba(166, 226, 46, 0.6);
+}
+.se-mg-btn.se-mg-on {
+    color: #a6e22e;
+    border-color: rgba(166, 226, 46, 0.85);
+    background: rgba(166, 226, 46, 0.10);
+    box-shadow: 0 0 10px rgba(166, 226, 46, 0.30);
+}
+.se-mg-filter:not(.se-mg-on) .se-mg-dot {
+    opacity: 0.3;
+    box-shadow: none;
+}
+.se-mg-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+.se-mg-dot-location { background: #66d9e8; box-shadow: 0 0 6px #66d9e8; }
+.se-mg-dot-act      { background: #ae81ff; box-shadow: 0 0 6px #ae81ff; border-radius: 2px; transform: rotate(45deg); }
+.se-mg-dot-entry    { background: #fd971f; box-shadow: 0 0 6px #fd971f; }
+
+.se-mg-search {
+    width: 130px;
+    height: 22px;
+    padding: 0 9px;
+    border: 1px solid rgba(117, 113, 94, 0.45);
+    border-radius: 11px;
+    background: rgba(26, 27, 22, 0.9);
+    color: #f8f8f2;
+    font: inherit;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+.se-mg-search:focus {
+    border-color: #66d9e8;
+    box-shadow: 0 0 10px rgba(102, 217, 232, 0.35);
+}
+.se-mg-search.se-mg-miss {
+    border-color: #f92672;
+    box-shadow: 0 0 10px rgba(249, 38, 114, 0.45);
+}
+
+.se-mg-legend {
+    display: flex;
+    gap: 8px;
+    color: #75715e;
+}
+.se-mg-leg-travel  { color: #a6e22e; }
+.se-mg-leg-visited { color: #ae81ff; }
+.se-mg-leg-caused  { color: #f92672; }
+.se-mg-status {
+    margin-left: auto;
+    color: #75715e;
+    white-space: nowrap;
+}
+
+/* ── Stage (network canvas + overlays) ── */
+.se-mg-stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+}
+.se-mg-host {
+    position: absolute;
+    inset: 0;
+}
+.se-mg-host:focus,
+.se-mg-host canvas:focus {
+    outline: none;
+}
+.se-mg-hint {
+    position: absolute;
+    right: 10px;
+    bottom: 6px;
+    font-size: 10px;
+    color: rgba(165, 159, 133, 0.55);
+    pointer-events: none;
+}
+
+/* One message at a time, chosen by data-state */
+.se-mg-message {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    text-align: center;
+    color: #75715e;
+    font-size: 12px;
+    pointer-events: none;
+}
+.se-mg-message[hidden] { display: none; }
+.se-mg-message > span { display: none; }
+.se-mg-message[data-state="loading"]  .se-mg-message-loading,
+.se-mg-message[data-state="empty"]    .se-mg-message-empty,
+.se-mg-message[data-state="filtered"] .se-mg-message-filtered,
+.se-mg-message[data-state="error"]    .se-mg-message-error { display: inline; }
+.se-mg-message[data-state="error"] { color: #f92672; }
+.se-mg-message[data-state="loading"] .se-mg-message-loading {
+    animation: se-mg-pulse 1.2s ease-in-out infinite;
+}
+@keyframes se-mg-pulse {
+    50% { opacity: 0.4; }
+}
+
+/* vis-network tooltip: dark neon card, keep our line breaks */
+.se-mg-root div.vis-tooltip {
+    max-width: 340px;
+    padding: 8px 10px;
+    white-space: pre-line;
+    font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.45;
+    color: #f8f8f2;
+    background: rgba(26, 27, 22, 0.96);
+    border: 1px solid rgba(102, 217, 232, 0.55);
+    border-radius: 6px;
+    box-shadow: 0 0 18px rgba(102, 217, 232, 0.25), 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+
+/* ── Inline node editor ── */
+.se-mg-editor {
+    position: absolute;
+    z-index: 5;
+    width: 240px;
+    padding: 6px 8px 5px;
+    border: 1px solid #a6e22e;
+    border-radius: 8px;
+    background: rgba(26, 27, 22, 0.97);
+    box-shadow: 0 0 22px rgba(166, 226, 46, 0.40), 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+.se-mg-editor-entry {
+    width: 380px;
+    border-color: #fd971f;
+    box-shadow: 0 0 22px rgba(253, 151, 31, 0.40), 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+.se-mg-editor-act {
+    border-color: #ae81ff;
+    box-shadow: 0 0 22px rgba(174, 129, 255, 0.40), 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+.se-mg-editor-label {
+    margin-bottom: 4px;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #a6e22e;
+}
+.se-mg-editor-entry .se-mg-editor-label { color: #fd971f; }
+.se-mg-editor-act   .se-mg-editor-label { color: #ae81ff; }
+.se-mg-editor-input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 4px 6px;
+    resize: vertical;
+    border: 1px solid rgba(117, 113, 94, 0.5);
+    border-radius: 4px;
+    background: #272822;
+    color: #f8f8f2;
+    font: 12px/1.45 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+    outline: none;
+}
+.se-mg-editor-input:focus {
+    border-color: rgba(248, 248, 242, 0.5);
+}
+.se-mg-editor-hint {
+    margin-top: 3px;
+    font-size: 9.5px;
+    color: #75715e;
+}

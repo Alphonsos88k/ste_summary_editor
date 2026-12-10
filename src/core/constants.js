@@ -229,6 +229,8 @@ export const TEMPLATES = Object.freeze({
     CHAIN_PILL_RANGE:        'partials/arcs/chain-pill-range',
     ESG_CELL:                'partials/arcs/esg-cell',
     ESG_PILL:                'partials/arcs/esg-pill',
+    MEMORY_GRAPH:            'partials/arcs/memory-graph',
+    MEMORY_GRAPH_EDITOR:     'partials/arcs/memory-graph-editor',
     // prompts/
     EDIT_PROMPT_POPUP:       'partials/prompts/edit-prompt-popup',
     SYSTEM_PROMPT_HUB:       'partials/prompts/system-prompt-hub',
@@ -248,4 +250,8 @@ export const TEMPLATES = Object.freeze({
     FILE_ITEM:               'partials/shared/file-item',
     FILES_PANEL:             'partials/shared/files-panel',
     FILE_RANGE_MANAGER:      'partials/shared/file-range-manager',
+    // export/
+    MEMORY_CARD_PANEL:         'partials/export/memory-card-panel',
+    MEMORY_CARD_FOLDER_OPTION: 'partials/export/memory-card-folder-option',
+    MEMORY_CARD_TREE_ROW:      'partials/export/memory-card-tree-row',
 });

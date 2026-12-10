@@ -1,0 +1,31 @@
+<div class="se-mg-root" id="se-mg-root">
+    <div class="se-mg-toolbar">
+        <div class="se-mg-group" role="group" aria-label="Show node types">
+            <button type="button" class="se-mg-btn se-mg-filter se-mg-on" data-mg-filter="location" title="Show / hide location nodes"><span class="se-mg-dot se-mg-dot-location"></span>Locations</button>
+            <button type="button" class="se-mg-btn se-mg-filter se-mg-on" data-mg-filter="act" title="Show / hide act hubs"><span class="se-mg-dot se-mg-dot-act"></span>Acts</button>
+            <button type="button" class="se-mg-btn se-mg-filter" data-mg-filter="entry" title="Show / hide individual entries and their causal links"><span class="se-mg-dot se-mg-dot-entry"></span>Entries</button>
+        </div>
+        <div class="se-mg-group">
+            <button type="button" class="se-mg-btn" data-mg-action="fit" title="Fit the whole graph in view">&#x2922; Fit</button>
+            <button type="button" class="se-mg-btn" data-mg-action="explode" title="Scatter every node from the centre and let physics re-settle">&#x1F4A5; Explode</button>
+            <button type="button" class="se-mg-btn se-mg-on" data-mg-action="physics" title="Toggle live physics (floating nodes)">&#x269B; Physics</button>
+        </div>
+        <input type="search" class="se-mg-search" id="se-mg-search" placeholder="Find node&#8230;" title="Type a name and press Enter to focus it" autocomplete="off" spellcheck="false" />
+        <div class="se-mg-legend" aria-label="Edge legend">
+            <span class="se-mg-leg se-mg-leg-travel" title="Location → location: the story moved here next">&#x2192; travel</span>
+            <span class="se-mg-leg se-mg-leg-visited" title="Act → location: the act visits this place">&#x2192; visited</span>
+            <span class="se-mg-leg se-mg-leg-caused" title="Entry → entry causal link (shown with Entries)">&#x21E2; caused</span>
+        </div>
+        <span class="se-mg-status" id="se-mg-status"></span>
+    </div>
+    <div class="se-mg-stage">
+        <div class="se-mg-host" id="se-mg-host"></div>
+        <div class="se-mg-message" id="se-mg-message" hidden>
+            <span class="se-mg-message-loading">Loading graph engine&#8230;</span>
+            <span class="se-mg-message-empty">Nothing to map yet &#8212; give entries locations or acts, or switch on Entries.</span>
+            <span class="se-mg-message-filtered">All node types are hidden &#8212; switch one on above.</span>
+            <span class="se-mg-message-error">Could not load vis-network (no lib/vis-network.min.js and the CDN is unreachable).</span>
+        </div>
+        <div class="se-mg-hint">Double-click a node to edit &#183; drag to move &#183; scroll to zoom</div>
+    </div>
+</div>

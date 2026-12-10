@@ -31,7 +31,7 @@
 - **AI pipeline** — conflict detection, bulk refine, gap suggest, timeline analysis, and a two-pass chat file analyser
 - **Chat Files panel** — browse JSONL chat files, build a node canvas, run LLM analysis against summary entries
 - **Export** to `.txt` / `.json` / `.yaml`; scoped by arc or selection; databank inject; auto-inject on export
-- **Visual tools** — timeline diagram, location bubble chart, story index, output planner
+- **Visual tools** — timeline diagram, location bubble chart, editable Memory Graph (vis-network), story index, output planner
 
 <details>
 <summary><strong>Full feature table</strong></summary>
@@ -44,10 +44,12 @@
 | **Content Editor** | Click any content cell to open a draggable editor — edit, send to API, re-check conflicts |
 | **Simple Merge** | Select 2+ entries → merge into one combined entry (earliest act wins) |
 | **Split Entry** | Select 1 entry → highlight segments with distinct colours → split into N entries |
-| **Act/Arc Management** | Create, color, rename, delete acts; minimap grid; two-view timeline panel |
+| **Act/Arc Management** | Create, color, rename, delete acts; minimap grid; three-view timeline panel |
 | **Causal Links** | Link entries by range; chain pills; Link Merge chains irreversibly |
 | **Timeline Diagram** | Monthly-grouped top/bottom alternating layout; dated entries grouped by month |
 | **Location Bubbles** | Physics-based bubble cluster chart — bubble size ∝ location visit frequency |
+| **Memory Graph** | Directed network of locations, acts, travel and causal links (vis-network); double-click a node to rename a location/act or edit an entry — undoable |
+| **Memory Card** | Export tab → 🧠 Memory Card: compiles a clean, folder-structured zip (character / timeline / clusters per act / locations + relationships / misc) with a live size & token preview; **Replace in Databank** swaps the previous card's files for the new ones (notes never exported) |
 | **Export** | `.txt` / `.json` / `.yaml`; scoped; re-export to source; zip; databank inject; per-arc inject |
 | **File-Range System** | Maps source files to export chunks; stats bar segments; golden-angle colors; Output Planner panel |
 | **Output Planner** | Utils → 📂 Output Planner: estimated export sizes, size bars, split/merge/auto-balance ranges |
@@ -104,7 +106,7 @@ bash scripts/deploy.sh --clean
 1. Open SillyTavern → **Extensions** → **Open Summary Editor**
 2. **Ingest** — drop your summary `.txt` / `.json` / `.yaml` files
 3. **Review** — edit metadata, assign arcs, check conflicts, edit content, merge/split entries
-4. **Edit** — manage arc names/colours/notes; use the minimap + timeline/bubble views
+4. **Edit** — manage arc names/colours/notes; use the minimap + timeline/bubble/memory-graph views
 5. **Export** — choose format and scope, preview, then download or inject into databank
 
 **Re-importing:** Export as `.txt` — the `#N. (Act|date:...) content` format re-ingests with all metadata preserved.
@@ -149,6 +151,7 @@ bash scripts/deploy.sh --clean
 - **Minimap** — colour-coded grid of all entries; click any cell for a content popover
 - **Timeline view** — monthly-grouped, alternating above/below axis, causality arrows
 - **Location Bubbles** — physics-based bubble cluster chart by visit frequency
+- **Memory Graph** — glowing force-directed network: location nodes sized by visits, act hubs, travel arrows between consecutive locations, optional entry nodes with causal links; filters, search, fit, explode; double-click to edit (renames bulk-update entries, undoable)
 - **Utils panel** — Find & Replace (with fuzzy mode + threshold slider), Story Index, Tag Browser, Causal Links, Range Colors, **Output Planner**, **Bulk Refine**
 - **Output Planner** — view estimated export sizes per file range; split at entry boundary, merge, or auto-balance
 - **System Prompts Hub** — view and edit all LLM prompts; shows which feature each prompt belongs to
@@ -162,6 +165,7 @@ bash scripts/deploy.sh --clean
 - Scope: all / current arc / selected entries
 - Destinations: source folder, browser download, custom path, zip
 - Databank inject (ST attachment API); per-arc inject; auto-inject on export
+- **🧠 Memory Card** — curated folder-structured export (zip) and one-click Databank replace
 - Live and full preview; copy to clipboard
 
 </details>
@@ -194,7 +198,8 @@ summary-editor/
 │   ├── iro.min.js              iro.js v5.5.2 color picker (MPL 2.0)
 │   ├── fuse.min.js             Fuse.js v7.0.0 fuzzy search
 │   ├── diff.min.js             jsdiff v7.0.0 line diff
-│   └── localforage.min.js      localForage async storage
+│   ├── localforage.min.js      localForage async storage
+│   └── vis-network.min.js      vis-network 10.1.7 (local only, gitignored; CDN fallback)
 │
 ├── src/
 │   ├── core/
@@ -224,7 +229,14 @@ summary-editor/
 │   ├── arcs/
 │   │   ├── arcs.js             Arc list/detail panel, color swatch, minimap grid
 │   │   ├── color-picker.js     iro.js wrapper — Box+Hue layout, HEX/HSL/RGB dropdown
-│   │   └── location-bubbles.js Physics bubble chart — gravity + repulsion simulation
+│   │   ├── location-bubbles.js Physics bubble chart — gravity + repulsion simulation
+│   │   ├── memory-graph.js     Memory Graph view — vis-network mount/refresh/destroy
+│   │   ├── memory-graph-data.js Pure graph builder (nodes/edges/stats) — no DOM
+│   │   ├── memory-graph-style.js vis node/edge styling + network options
+│   │   ├── memory-graph-toolbar.js Filters, Fit, Explode, Physics, search
+│   │   ├── memory-graph-editor.js Inline double-click node editor
+│   │   ├── memory-graph-edits.js Applies edits to entries/acts with undo
+│   │   └── vis-loader.js       Lazy vis-network loader (lib/ then CDN)
 │   │
 │   ├── editor/
 │   │   ├── content-editor.js   Draggable content editor dialog — edit, API revise, diff, prev version
@@ -235,7 +247,12 @@ summary-editor/
 │   │
 │   ├── export/
 │   │   ├── export.js           Format/scope selector, preview, download, zip, databank
-│   │   └── databank.js         ST attachment API inject — per-arc and full; auto-inject
+│   │   ├── databank.js         ST attachment API inject — per-arc and full; auto-inject
+│   │   ├── memory-card.js      Memory Card panel — preview tree, download, Databank replace
+│   │   ├── memory-card-data.js Pure card compiler (files from entries/acts/causality/supp files)
+│   │   ├── memory-card-places.js locations.txt + relationships.txt builders
+│   │   ├── memory-card-utils.js Sorting, sanitising, naming helpers
+│   │   └── memory-card-databank.js Upload new card, remove the previous card's files
 │   │
 │   ├── analysis/
 │   │   ├── conflict-detection.js  LLM conflict check, severity chips, story context generation

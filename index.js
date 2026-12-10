@@ -38,11 +38,15 @@ import {
 } from './src/arcs/arcs.js';
 import { buildLocationBubbles } from './src/arcs/location-bubbles.js';
 import {
+    renderMemoryGraph, destroyMemoryGraph, isMemoryGraphMounted, zoomMemoryGraph, fitMemoryGraph,
+} from './src/arcs/memory-graph.js';
+import {
     handleExport, updateLivePreview,
     renderFullPreview, copyToClipboard, updateScopeCounts,
     updateActScopeDropdown, downloadBySource, downloadAsZip, triggerDestructiveExport,
 } from './src/export/export.js';
 import { handleDatabankInject } from './src/export/databank.js';
+import { openMemoryCard, closeMemoryCard } from './src/export/memory-card.js';
 import { rewordForRAG } from './src/integration/rag-reword.js';
 import { injectMagicWandOption } from './src/integration/magic-wand.js';
 import { bindKeyboardShortcuts, openKeyboardShortcutsPanel } from './src/core/keyboard.js';
@@ -134,42 +138,6 @@ function fullRefreshAfterUndo() {
 // ─────────────────────────────────────────────
 //  Bootstrap
 // ─────────────────────────────────────────────
-
-/**
- * Lazily load Mermaid.js from CDN on first call (for future bubble chart feature).
- * Subsequent calls resolve immediately if already loaded.
- * @returns {Promise<void>}
- */
-export function ensureMermaidLoaded() {
-    return new Promise((resolve) => {
-        if (typeof mermaid !== 'undefined') { resolve(); return; }
-        const script = document.createElement('script');
-        script.src = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
-        script.onload = () => {
-            window.mermaid.initialize({
-                startOnLoad: false,
-                theme: 'dark',
-                themeVariables: {
-                    primaryColor: '#3e3d32',
-                    primaryTextColor: '#f8f8f2',
-                    primaryBorderColor: '#75715e',
-                    lineColor: '#75715e',
-                    secondaryColor: '#272822',
-                    tertiaryColor: '#1e1f1a',
-                    fontFamily: '"Fira Code", Consolas, monospace',
-                    fontSize: '12px',
-                },
-                flowchart: { curve: 'basis', padding: 12 },
-            });
-            resolve();
-        };
-        script.onerror = () => {
-            console.warn('[Summary Editor] Mermaid.js failed to load');
-            resolve();
-        };
-        document.head.appendChild(script);
-    });
-}
 
 /**
  * Load Fuse.js fuzzy-search library from the bundled file.
@@ -772,7 +740,10 @@ function resetEditorState() {
     persistState();
 
     closeChatFilesManager();
+    closeMemoryCard();
     closeCodex();
+    destroyMemoryGraph();
+    document.dispatchEvent(new CustomEvent('se:timeline-view-reset'));
     // Close the editor if it's open
     $('#se-modal-overlay').removeClass('active');
 }
@@ -799,7 +770,10 @@ async function handleClearAll() {
     state.fileRawContent.clear();
     closeIngestSplit();
     closeChatFilesManager();
+    closeMemoryCard();
     closeCodex();
+    destroyMemoryGraph();
+    document.dispatchEvent(new CustomEvent('se:timeline-view-reset'));
 
     pushUndo(`Cleared all (${entryCount} entries)`, () => {
         restoreSnapshot(snap);
@@ -1642,37 +1616,56 @@ function bindActsEvents() {
         openCodex();
     });
 
-    // ── View toggle: Timeline ↔ Location Bubbles ───────────────
+    // ── View toggle: Timeline ↔ Location Bubbles ↔ Memory Graph ─
+    // Each view renders into #se-timeline-canvas; the renderer hook keeps it live on rebuilds.
+    const TL_VIEWS = {
+        timeline: { label: 'Timeline',  render: null },
+        bubbles:  { label: 'Locations', render: () => buildLocationBubbles($('#se-timeline-canvas')) },
+        memory:   { label: 'Memory',    render: () => renderMemoryGraph($('#se-timeline-canvas')) },
+    };
     let currentTlView = 'timeline';
     function switchTlView(view) {
-        if (view === currentTlView) return;
+        if (view === currentTlView || !TL_VIEWS[view]) return;
+        if (currentTlView === 'memory') destroyMemoryGraph(); // free the vis Network instance
         currentTlView = view;
-        $('#se-tl-view-timeline, #se-tl-view-bubbles').removeClass('active');
+        $('.se-tl-view-btn').removeClass('active');
         $(`#se-tl-view-${view}`).addClass('active');
-        $('#se-timeline-label').text(view === 'bubbles' ? 'Locations' : 'Timeline');
-        const $canvas = $('#se-timeline-canvas');
-        if (view === 'bubbles') {
-            buildLocationBubbles($canvas);
-            setTimelineRenderer(() => buildLocationBubbles($('#se-timeline-canvas')));
-        } else {
-            buildTimelineDiagram();
-            setTimelineRenderer(null);
-        }
+        $('#se-timeline-label').text(TL_VIEWS[view].label);
+        const { render } = TL_VIEWS[view];
+        setTimelineRenderer(render);
+        if (render) render();
+        else buildTimelineDiagram();
     }
     $(document).on('click', '#se-tl-view-timeline', () => switchTlView('timeline'));
     $(document).on('click', '#se-tl-view-bubbles',  () => switchTlView('bubbles'));
+    $(document).on('click', '#se-tl-view-memory',   () => switchTlView('memory'));
 
-    // Timeline zoom controls
+    // Free the vis-network instance whenever the Act Map overlay closes (any path)
+    document.addEventListener('se:minimap-closed', destroyMemoryGraph);
+    // Clear All / reset: UI state is ephemeral, so fall back to the default Timeline view
+    document.addEventListener('se:timeline-view-reset', () => switchTlView('timeline'));
+
+    // Timeline zoom controls (routed to the graph camera while the Memory Graph is shown)
     let tlZoom = 1;
     function applyZoom() {
         $('#se-timeline-canvas').css('transform', `scale(${tlZoom})`);
     }
-    $('#se-tl-zoom-in').on('click', () => { tlZoom = Math.min(tlZoom + 0.2, 4); applyZoom(); });
-    $('#se-tl-zoom-out').on('click', () => { tlZoom = Math.max(tlZoom - 0.2, 0.3); applyZoom(); });
-    $('#se-tl-reset').on('click', () => { tlZoom = 1; applyZoom(); });
+    $('#se-tl-zoom-in').on('click', () => {
+        if (isMemoryGraphMounted()) { zoomMemoryGraph(1.25); return; }
+        tlZoom = Math.min(tlZoom + 0.2, 4); applyZoom();
+    });
+    $('#se-tl-zoom-out').on('click', () => {
+        if (isMemoryGraphMounted()) { zoomMemoryGraph(0.8); return; }
+        tlZoom = Math.max(tlZoom - 0.2, 0.3); applyZoom();
+    });
+    $('#se-tl-reset').on('click', () => {
+        if (isMemoryGraphMounted()) { fitMemoryGraph(); return; }
+        tlZoom = 1; applyZoom();
+    });
 
-    // Mouse wheel zoom on timeline viewport
+    // Mouse wheel zoom on timeline viewport (vis-network handles its own wheel zoom)
     $(document).on('wheel', '#se-timeline-viewport', (e) => {
+        if (isMemoryGraphMounted()) return;
         e.preventDefault();
         const delta = e.originalEvent.deltaY > 0 ? -0.1 : 0.1;
         tlZoom = Math.min(Math.max(tlZoom + delta, 0.3), 4);
@@ -1687,7 +1680,9 @@ function bindActsEvents() {
     let scrollStartY = 0;
 
     $(document).on('pointerdown', '#se-timeline-viewport', (e) => {
-        // Only pan on left mouse button, ignore clicks on controls
+        // Only pan on left mouse button, ignore clicks on controls.
+        // The Memory Graph pans itself; capturing the pointer here would break vis dragging.
+        if (isMemoryGraphMounted()) return;
         if (e.button !== 0 || $(e.target).closest('button, a, .se-timeline-toolbar').length) return;
         isPanning = true;
         panStartX = e.clientX;
@@ -1750,6 +1745,7 @@ function bindExportEvents() {
     $('#se-btn-export-zip').on('click', downloadAsZip);
     $('#se-btn-destructive-export').on('click', triggerDestructiveExport);
     $('#se-btn-databank-inject').on('click', handleDatabankInject);
+    $('#se-btn-memory-card').on('click', openMemoryCard);
 
     $('#se-btn-copy-clipboard').on('click', copyToClipboard);
 
