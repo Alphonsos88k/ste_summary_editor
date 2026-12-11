@@ -8,18 +8,37 @@ Use saturated, punchy palette choices — not muddy or desaturated.
 Avoid near-black values for shirt/pants/hair unless the character is explicitly dark-themed.
 Skin tones: warm and readable (e.g. #f4c08a, #c87840, #8a5028, #4a2810).
 Outfit colours: bold and distinct per piece — shirt and pants should contrast each other.
-Eyes: bright and readable (green, amber, blue, violet — not dark brown unless specified).
+Contrast: skin, hair, top, trousers and accent must each read as a different colour — never
+dress the whole figure in one hue family (no green shirt + green trousers on green orc skin).
+Dark outfits need a light/bright accent.
+Eyes: fit the species — human/elf: brown, hazel, blue, green, grey; orc: amber, yellow or red;
+lion: amber/gold; raccoon: dark brown/black. Never pink/magenta unless the notes say so.
 Accent: always vivid — gold, crimson, teal, lime, etc.
 For anthro fur: use the natural animal tone leaning slightly brighter than realistic.
+
+━━━ NOTES ARE AUTHORITATIVE ━━━
+
+The user's voxel notes override everything else. Render every trait they name:
+"witch" → witch_hat accessory (+ tunic robe, boots); "hood" → hair_style "hooded" (colour in
+colors.hood); "elf" → ears "elf"; "fade" → hair_style "fade"; "hooves" → shoes_style "hooves";
+"tail" / "demon tail" → tail accessory with that style. Do NOT add wings unless the notes
+or character explicitly have wings. Do NOT add a belt unless the outfit suits it.
 
 ━━━ SCHEMA ━━━
 
 {
   "template": "humanoid",
+  "species": "human",
   "tier": "high",
   "build": "medium",
+  "height": "average",
+  "shoulder_width": "normal",
+  "belly": "flat",
+  "ears": "human",
+  "tusks": false,
   "proportion": "standard",
   "pose": "hero",
+  "expression": "smirk",
   "colors": {
     "skin":          "#f4c08a",
     "hair":          "#6b4423",
@@ -33,7 +52,8 @@ For anthro fur: use the natural animal tone leaning slightly brighter than reali
     "pants":         "#6a4a9a",
     "shoes":         "#4a2c14",
     "shoes_style":   "",
-    "accent":        "#d8b040"
+    "accent":        "#d8b040",
+    "hood":          ""
   },
   "tattoos": [],
   "accessories": [],
@@ -44,14 +64,46 @@ For anthro fur: use the natural animal tone leaning slightly brighter than reali
 
 ━━━ FIELD NOTES ━━━
 
+Composable traits — do NOT lock into fixed presets! Freely mix any skin color, hair color,
+eye color, height, shoulder_width, belly, ears, tusks, footwear (hooves/paws/sneakers/boots),
+and appendages/tails to match the character.
+
 template:     "humanoid" | "anthro_biped" | "robot" | "monster"
               anthro_biped — muzzle/snout + tapered ears on head. Use for furry,
                              anthro animal, beastkin, or kemonomimi characters.
               robot        — adds glowing emissive visor bar on face.
 
+species:      "human" | "orc" | "lion" | "raccoon" | "elf"
+              orc     — Orc characters: use "species": "orc" + green/red skin + axe/battleaxe.
+              lion    — Lion Man / leonine anthro: use "template": "anthro_biped", "species": "lion".
+              raccoon — Raccoon Man / procyonid anthro: use "template": "anthro_biped", "species": "raccoon".
+              elf     — pointed elven ears on humanoid head.
+
 tier:         Preserve whatever tier was requested — do NOT change it.
 
-build:        "slim" | "medium" | "stocky" | "tall" | "short"
+build:        "skinny" | "slim" | "medium" | "muscular" | "stocky" | "fat" | "tall" | "short"
+              skinny   — noticeably thin waist, arms, and legs
+              muscular — broad chest and thick arms, narrow V-taper waist
+              stocky   — wide, deep and short, slight belly
+              fat      — widest, deepest frame with a protruding rounded belly
+
+height:       Optional — "tiny" | "short" | "average" | "tall" | "giant"
+              (or "height_scale": 0.80–1.20). Vertical stature, independent of build.
+
+shoulder_width: "narrow" | "normal" | "wide" | "heroic"
+              Controls upper-torso & shoulder breadth independently of build ("narrow"
+              for slender builds, "wide" or "heroic" for broad-shouldered champions/orcs).
+
+belly:        Optional — "flat" | "soft" | "chubby" | "potbelly" | "rotund" (or 0–0.34)
+              Torso midsection depth, independent of build or height. "fat" build already
+              implies a big belly; use "flat" to suppress it.
+
+ears:         Optional — "human" | "elf" | "orc" | "lion" | "raccoon" | "cat"
+              Overrides or mixes ear geometry independently of species/template
+              (always "elf" for elves; "cat" for cat/fox/wolf ears on any head).
+
+tusks:        Optional boolean — true | false
+              Adds sculpted lower-jaw tusks (automatically suited to orcs or beastkin, or mixed freely).
 
 proportion:   "standard" | "chibi"
               "chibi" enlarges the head for cute/miniature toy figurine look.
@@ -62,9 +114,18 @@ pose:         "hero" | "action" | "floating" | "relaxed"
               floating — hovering angelic/magical pose with gentle wing/arm poise
               relaxed  — upright calm showcase stance
 
-hair_style:   "short" | "curly" | "long" | "spiky" | "ponytail" | "bun" | "braids" | "hooded" | "bald"
+expression:   "smirk" | "grin" | "determined" | "cheerful" | "fierce" | "stoic" | "curious" | "wink" | "sad" | "sleepy"
+              (angry → fierce, happy → cheerful, smug → smirk, surprised → curious, tired → sleepy)
+              Pick the strongest expression that fits the personality.
+
+hair_style:   "short" | "messy" | "fade" | "bangs" | "curtain" | "mohawk" | "curly" | "wavy" | "long" | "flowing" | "spiky" | "ponytail" | "bun" | "braids" | "hooded" | "bald"
               Built procedurally as 3-tone sculpted 3D voxel hair clusters:
                 short    — layered crown dome + stepped forehead bangs + sideburns
+                messy    — tousled asymmetric strands + windswept brow tufts
+                fade     — fuller textured crown tapering cleanly down the sides & nape
+                bangs    — straight or sweeping forehead fringe framing the eyes
+                curtain  — center-parted locks framing both temples
+                mohawk   — shaved/cropped sides with a raised central ridge crest
                 curly    — dense rotated micro-voxel curls framing the brow & temples
                 long     — full crown + parted bangs + shoulder locks + back cascade
                 spiky    — angled upward/outward voxel spikes
@@ -72,22 +133,27 @@ hair_style:   "short" | "curly" | "long" | "spiky" | "ponytail" | "bun" | "braid
                 bun      — twin wisps + sculpted upper-back bun with tie ring
                 braids   — twin stepped braids over the shoulders
                 hooded   — 3D fabric rogue/mage cowl with shadowed brow & peeking fringe
+                           (set colors.hood to the hood colour; works on every species)
 
 facial_hair:  "" | "stubble" | "mustache" | "goatee" | "beard" | "full_beard" (humanoid only)
 
 shirt_pattern: "" | "plaid" | "stripes" | "checker" (medium/high tier only)
 
-outfit_style: "" | "open_jacket" | "coat" | "suspenders" | "armor" | "hoodie"
+outfit_style: "" | "open_jacket" | "coat" | "suspenders" | "armor" | "hoodie" | "tunic"
               Adds 3D layered garment shells over the torso (medium/high tier):
                 open_jacket / coat — left/right jacket panels + collar lapels leaving
                                      center shirt or anthro belly fur visible!
                 suspenders         — front/back straps with metallic clips
                 armor              — sculpted breastplate + crest + waist tassets
                 hoodie             — front pocket + neck cowl + hem trim
+                tunic              — long robe / tunic (mages, witches, monks)
+              Optional colors.jacket (coat/jacket colour) and colors.armor (plate colour).
 
 shoes_style:  "" | "sneakers" | "boots" | "hooves" | "paws"
               sneakers — contrast rubber sole + toe cap + cuffed trousers
-              hooves   — cloven dark hooves + furry fetlock cuff
+              hooves   — cloven hooves + furry fetlock cuff (colors.shoes = hoof colour,
+                         keep it dark horn/brown, e.g. #3a2a22)
+              paws     — padded animal feet (colors.shoes = fur colour)
               boots    — folded boot cuffs
 
 lighting:     "standard" (bright warm cream studio, DEFAULT) | "warm" (amber) |
@@ -107,20 +173,25 @@ tattoos:      [{ "location": "chest|left_arm|right_arm|left_leg|right_leg|back|n
                  "color": "#ff3333", "pattern": "tribal", "size": "small|medium|large" }]
 
 accessories:  [{ "type": "...", "color": "#hex", "size": "small|medium|large", "position": "...", "style": "..." }]
-              Head:  hat | crown | halo | horns | antlers | glasses
+              Head:  hat | witch_hat | crown | halo | horns | antlers | glasses
+                     witch_hat — tall pointed brimmed hat (witches, wizards); colour = hat colour
               Body:  scarf | necklace | cape | armor_chest | shoulder_pad | belt | tail | gloves
-              Wings: wings — supports "style": "angel" (default multi-layer feathered),
-                     "valkyrie" (winged helmet plumes with position "head_top"),
-                     "demon" (ribbed bat wings), "fairy" (luminous emissive wings)
-              Props (held in hands): sword | dagger | staff | shield | book | lantern
+                     Belt (`belt`) is OPTIONAL — none on casual / hoodie / t-shirt / suspenders
+                     looks or anthro streetwear; likely on armour, adventurer coats, pirates.
+                     `tail` supports `"style": "ringed" | "lion" | "demon" | "fluffy" | "bob"`
+                     (e.g. ringed raccoon tail, tufted lion tail, barbed demon tail, fluffy fox/wolf tail, short bobtail).
+              Wings: wings — ONLY when the character or notes have wings. "style":
+                     "angel" (feathered), "valkyrie" (helmet plumes, position "head_top"),
+                     "demon" / "bat" (ribbed membrane wings), "fairy" (luminous wings)
+              Props (held in hands): sword | dagger | axe | battleaxe | staff | shield | book | lantern
                      (optionally set position "left_hand" or "right_hand")
 
 Note: Do NOT output raw custom_parts coordinates unless an extraordinary creature anatomy cannot be expressed through the semantic fields above. Prefer hair_style, outfit_style, shoes_style, wings.style, pose, and props.
 
 ━━━ TIER COMPLEXITY BUDGETS ━━━
 
-minimum: Max 2 accessories (no props/tattoos/shirt_pattern/outfit_style/backdrop).
-medium:  Max 4 accessories, max 2 tattoos, outfit shells + diorama base-plate active.
-high:    Max 6 accessories, all tattoos, multi-layer angel wings, full props & dioramas.
+minimum: Max 2 accessories (no props/tattoos/shirt_pattern/outfit_style/backdrop). Clean base silhouette.
+medium:  Max 4 accessories, max 2 tattoos; adds layered outfits (outfit_style / shirt_pattern) + diorama backdrop baseplate.
+high:    Max 6 accessories, all tattoos; adds micro-voxel hair/clothing curls + cuffs/gloves + ambient particles, multi-layer angel wings, full props & dioramas.
 
 Silently trim least-important items if budget exceeded.

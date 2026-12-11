@@ -11,7 +11,7 @@ import { TEMPLATES } from '../core/constants.js';
 import { registerPrompt, getPrompt } from '../core/system-prompts.js';
 import { state } from '../core/state.js';
 import { buildZipBlob, downloadFile } from '../export/export.js';
-import { initVoxel, disposeVoxel, setVoxelSpec, setView, setStageTone, setPose, toggleSpin, defaultSpec } from './codex-voxel.js';
+import { initVoxel, disposeVoxel, setVoxelSpec, setView, setStageTone, setPose, toggleSpin, defaultSpec, randomizeSpec, enrichSpecFromNotes } from './codex-voxel.js';
 
 // ─── Prompt registration ──────────────────────────────────────────────────
 
@@ -53,7 +53,7 @@ const SECTION_KEYS = SECTION_DEFS.map(s => s.key);
 
 const _SETTINGS_KEY = 'se-cx-settings';
 const _SETTINGS_DEF = {
-    defaultTier: 'minimum', voxelTokens: 900, quickTokens: 300, regenTokens: 800,
+    defaultTier: 'high', voxelTokens: 900, quickTokens: 300, regenTokens: 800,
     stageTone: 'auto', voxCamera: 'front',
 };
 
@@ -80,8 +80,14 @@ let _dossierEdited  = {};     // key → timestamp of last edit/gen
 let _customSections = [];
 let _nsfwRevealed   = new Set();
 let _lockedSections = new Set();
-let _voxelSpec  = null;
-let _voxelTier  = _settings.defaultTier;
+let _voxelSpec        = null;
+let _baseVoxelSpec    = null;
+let _voxelTier        = _settings.defaultTier;
+let _voxelSeed        = 1;
+let _lastVoxelSeed    = 0;
+let _lastDirectiveIdx = -1;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _notesTimer       = null;
 
 // ─── Public API ──────────────────────────────────────────────────────────
 
@@ -119,7 +125,12 @@ export function closeCodex() {
     _customSections = [];
     _nsfwRevealed   = new Set();
     _lockedSections = new Set();
-    _voxelSpec      = null;
+    clearTimeout(_notesTimer);
+    _notesTimer       = null;
+    _voxelSpec        = null;
+    _baseVoxelSpec    = null;
+    _voxelSeed        = 1;
+    _lastDirectiveIdx = -1;
 }
 
 // ─── Page model ──────────────────────────────────────────────────────────
@@ -780,10 +791,80 @@ function _editedLabel(key) {
 
 // ─── Voxel integration ────────────────────────────────────────────────────
 
+const _VARIATION_DIRECTIVES = [
+    'Creative variation: hero contrapposto pose, confident smirk, fade or messy hair, average height, normal shoulder_width, sleek beltless open_jacket streetwear + sneakers, dramatic rim lighting.',
+    'Creative variation: dynamic action stride, fierce grin, mohawk or spiky hair, tall height, heroic shoulder_width, orc traits if open (tusks + green/red skin + battleaxe/axe) or armored champion with belt, dungeon or fire baseplate.',
+    'Creative variation: hovering floating pose, wink expression, curtain or long hair, narrow shoulder_width, beltless flowing robe/tunic + witch_hat or hood if magical, wings only if the character has them, cool arcane clouds diorama.',
+    'Creative variation: relaxed showcase stance, cheerful expression, messy or curly hair, chubby or potbelly frame, wide shoulder_width, anthro lion traits if beastkin (lion ears + lion tail) or rugged coat + lantern, sunlit forest or autumn baseplate.',
+    'Creative variation: agile action pose, determined expression, bangs hair, short height, narrow shoulder_width, casual beltless hoodie streetwear + sneakers + dagger or book, neon city or twilight mood.',
+    'Creative variation: nimble hero stance, mischievous grin, spiky or messy hair, wide shoulder_width, anthro raccoon traits if beastkin (raccoon ears + ringed tail) or scarf + paws + staff/dagger, forest or lake diorama.',
+    'Creative variation: relaxed curious stance, curious expression, curly or fade hair, average height, normal shoulder_width, plaid shirt + suspenders + signature book or glasses, castle or warm studio baseplate.',
+    'Creative variation: bold action stride, fierce expression, long or curtain hair, giant or tall height, heroic shoulder_width, sculpted armor + shoulder_pad + belt + sword/shield + tusks if fierce, dramatic castle spotlight.',
+    'Creative variation: floating angelic poise, smirk expression, ponytail or braids hair, narrow shoulder_width, elf ears if open + beltless tunic + staff, sleepy or curious mood if it fits, ice or clouds diorama.',
+    'Creative variation: upright hero presence, stoic expression, braids or bun hair, wide shoulder_width, chubby or rotund belly + heavy coat + optional belt + hooves or boots + axe/lantern, eerie cave or autumn mood.',
+    'Creative variation: whimsical tiny or chibi playful stance, wink expression, bun or bangs hair, narrow shoulder_width, beltless hoodie + bob tail + vivid accent trim + artisan gear, sunlit grove diorama.',
+    'Creative variation: commanding showcase stance, bold grin, hooded cowl or mohawk hair, heroic shoulder_width, freely mix bold skin/hair/eye colors with hooves/boots + battleaxe + shield, dramatic or eerie backdrop.',
+];
+
+function _voxelNotes() {
+    return _panel?.querySelector('#se-cx-voxel-notes')?.value.trim() ?? '';
+}
+
+function _nextVoxelSeed() {
+    _voxelSeed++;
+    const jitter = 1 + Math.floor(Math.random() * 997);
+    const candidate = Date.now() * 1000 + _voxelSeed * 137 + jitter;
+    _lastVoxelSeed = candidate > _lastVoxelSeed ? candidate : _lastVoxelSeed + jitter;
+    return _lastVoxelSeed;
+}
+
+function _hasConfiguredApi() {
+    if (typeof SillyTavern === 'undefined') return false;
+    return Boolean(SillyTavern.getContext?.()?.chatCompletionSettings?.chat_completion_source);
+}
+
+function _pickVariationDirective(seed) {
+    const len = _VARIATION_DIRECTIVES.length;
+    const baseIdx = _lastDirectiveIdx < 0 ? 0 : _lastDirectiveIdx + 1;
+    const idx = (baseIdx + (Math.abs(seed) % (len - 1))) % len;
+    _lastDirectiveIdx = idx;
+    return _VARIATION_DIRECTIVES[idx];
+}
+
+function _buildVoxelPrompt(notes, seed) {
+    const { context } = _buildContext();
+    const directive   = _pickVariationDirective(seed);
+    const base        = notes
+        ? `Character context:\n${context}\n\nAdditional voxel notes:\n${notes}`
+        : `Character context:\n${context}`;
+    const precedence = 'The variation directive only fills traits the notes and character context leave open; never contradict the notes, never add wings the character does not have.';
+    return `${base}\n\n${directive}\n${precedence}\nVariation seed: #${_voxelSeed} (${seed})`;
+}
+
+function _applyEnrichedSpec(baseSpec, notes, seed) {
+    _baseVoxelSpec  = baseSpec;
+    const spec      = enrichSpecFromNotes(structuredClone(baseSpec), notes, seed);
+    const poseSel   = _panel?.querySelector('#se-cx-pose-select');
+    spec.tier       = _voxelTier;
+    if (!spec.pose && poseSel?.value) spec.pose = poseSel.value;
+    if (poseSel && spec.pose) poseSel.value = spec.pose;
+    _voxelSpec      = spec;
+    const frame     = _panel?.querySelector('#se-cx-voxel-frame');
+    if (frame) setVoxelSpec(spec);
+}
+
 async function _initVoxel() {
     const frame = _panel?.querySelector('#se-cx-voxel-frame');
     if (!frame) return;
-    const ok = await initVoxel(frame, _voxelSpec ?? defaultSpec());
+    if (!_voxelSpec) {
+        const seed      = _nextVoxelSeed();
+        _baseVoxelSpec  = randomizeSpec(seed);
+        _voxelSpec      = enrichSpecFromNotes(structuredClone(_baseVoxelSpec), _voxelNotes(), seed);
+        _voxelSpec.tier = _voxelTier;
+    }
+    const poseSel = _panel?.querySelector('#se-cx-pose-select');
+    if (poseSel && _voxelSpec.pose) poseSel.value = _voxelSpec.pose;
+    const ok = await initVoxel(frame, _voxelSpec);
     if (ok) {
         setStageTone(_settings.stageTone);
         setView(_settings.voxCamera);
@@ -802,29 +883,26 @@ function _setVoxelBtnsEnabled(enabled) {
     });
 }
 
-async function _generateVoxelSpec() {
+/** @param {MouseEvent} [ev] */
+async function _generateVoxelSpec(ev) {
     if (_generating || !_panel) return;
-    const notes   = _panel.querySelector('#se-cx-voxel-notes')?.value.trim() ?? '';
-    const { context } = _buildContext();
-    const userMsg = notes
-        ? `Character context:\n${context}\n\nAdditional voxel notes:\n${notes}`
-        : `Character context:\n${context}`;
+    const notes = _voxelNotes();
+    const seed  = _nextVoxelSeed();
 
-    _generating = true;
-    const btn = _panel.querySelector('#se-cx-vctl-regen');
+    if (ev?.shiftKey || !_hasConfiguredApi()) {
+        _applyEnrichedSpec(randomizeSpec(seed), notes, seed);
+        return;
+    }
+
+    const userMsg = _buildVoxelPrompt(notes, seed);
+    _generating   = true;
+    const btn     = _panel.querySelector('#se-cx-vctl-regen');
     if (btn) btn.textContent = '…';
 
     try {
         const sys = getPrompt('codex-voxel-spec');
         const raw = await _callApi(_buildMessages(sys, userMsg), _settings.voxelTokens);
-        const spec = _parseJson(raw);
-        const poseSel = _panel.querySelector('#se-cx-pose-select');
-        spec.tier  = _voxelTier;
-        if (!spec.pose && poseSel?.value) spec.pose = poseSel.value;
-        if (poseSel && spec.pose) poseSel.value = spec.pose;
-        _voxelSpec = spec;
-        const frame = _panel?.querySelector('#se-cx-voxel-frame');
-        if (frame) setVoxelSpec(spec);
+        _applyEnrichedSpec(_parseJson(raw), notes, seed);
     } catch (err) {
         globalThis.alert(`Voxel spec failed: ${err.message}`);
     } finally {
@@ -876,8 +954,17 @@ function _bindVoxelControls() {
     _panel?.querySelectorAll('.se-cx-tier-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             _voxelSpec ??= defaultSpec();
-            _applyTier(btn.dataset.tier ?? 'minimum');
+            _applyTier(btn.dataset.tier ?? 'high');
         });
+    });
+
+    _panel?.querySelector('#se-cx-voxel-notes')?.addEventListener('input', () => {
+        clearTimeout(_notesTimer);
+        _notesTimer = setTimeout(() => {
+            if (!_panel || !_voxelSpec) return;
+            const base = _baseVoxelSpec ?? _voxelSpec;
+            _applyEnrichedSpec(base, _voxelNotes(), _lastVoxelSeed || _voxelSeed);
+        }, 250);
     });
 
     const poseSel = _panel?.querySelector('#se-cx-pose-select');
@@ -892,10 +979,63 @@ function _bindVoxelControls() {
 function _applyPose(pose) {
     _voxelSpec ??= defaultSpec();
     _voxelSpec.pose = pose;
+    if (_baseVoxelSpec) _baseVoxelSpec.pose = pose;
     setPose(pose);
 }
 
 // ─── Help dialog ─────────────────────────────────────────────────────────
+
+function _showHelpPage(dlg, sec, idx) {
+    const pages   = [...sec.querySelectorAll('.se-cfm-an-help-page')];
+    const prevBtn = dlg.querySelector('.se-cfm-an-help-prev');
+    const nextBtn = dlg.querySelector('.se-cfm-an-help-next');
+    const pageNum = dlg.querySelector('.se-cfm-an-help-page-num');
+    const multi   = pages.length > 1;
+    pages.forEach((p, i) => {
+        if (p instanceof HTMLElement) p.hidden = i !== idx;
+    });
+    if (sec instanceof HTMLElement) sec.dataset.pageIdx = String(idx);
+    if (pageNum) pageNum.textContent = multi ? `${idx + 1} / ${pages.length}` : '';
+    if (prevBtn instanceof HTMLButtonElement) {
+        prevBtn.disabled = idx <= 0;
+        prevBtn.style.visibility = multi ? '' : 'hidden';
+    }
+    if (nextBtn instanceof HTMLButtonElement) {
+        nextBtn.disabled = idx >= pages.length - 1;
+        nextBtn.style.visibility = multi ? '' : 'hidden';
+    }
+}
+
+function _bindHelpPager(dlg) {
+    const navItems = [...dlg.querySelectorAll('.se-cfm-an-help-nav-item')];
+    const sections = [...dlg.querySelectorAll('.se-cfm-an-help-sec')];
+    const active   = () => sections.find(s => s.classList.contains('active'));
+    const showSec  = sec => {
+        sections.forEach(s => {
+            const on = s === sec;
+            s.classList.toggle('active', on);
+            if (s instanceof HTMLElement) s.hidden = !on;
+        });
+        navItems.forEach(n => n.classList.toggle('active', n.getAttribute('data-sec') === sec.getAttribute('data-sec')));
+        _showHelpPage(dlg, sec, 0);
+    };
+
+    navItems.forEach(btn => btn.addEventListener('click', () => {
+        const sec = dlg.querySelector(`.se-cfm-an-help-sec[data-sec="${btn.getAttribute('data-sec')}"]`);
+        if (sec) showSec(sec);
+    }));
+    dlg.querySelector('.se-cfm-an-help-prev')?.addEventListener('click', () => {
+        const sec = active();
+        if (sec instanceof HTMLElement) _showHelpPage(dlg, sec, Math.max(0, Number(sec.dataset.pageIdx ?? 0) - 1));
+    });
+    dlg.querySelector('.se-cfm-an-help-next')?.addEventListener('click', () => {
+        const sec = active();
+        if (!(sec instanceof HTMLElement)) return;
+        const max = sec.querySelectorAll('.se-cfm-an-help-page').length - 1;
+        _showHelpPage(dlg, sec, Math.min(max, Number(sec.dataset.pageIdx ?? 0) + 1));
+    });
+    if (sections[0]) showSec(sections[0]);
+}
 
 async function _openHelpDialog() {
     const existing = document.getElementById('se-cx-help-dlg');
@@ -914,18 +1054,7 @@ async function _openHelpDialog() {
     }
     makeDraggable(dlg, dlg.querySelector('.se-cx-help-hdr'));
     dlg.querySelector('.se-cx-help-close')?.addEventListener('click', () => dlg.remove());
-
-    const navItems = [...dlg.querySelectorAll('.se-cfm-an-help-nav-item')];
-    const sections = [...dlg.querySelectorAll('.se-cfm-an-help-sec')];
-
-    navItems.forEach(btn => btn.addEventListener('click', () => {
-        const sec = dlg.querySelector(`.se-cfm-an-help-sec[data-sec="${btn.dataset.sec}"]`);
-        if (!sec) return;
-        sections.forEach(s => s.classList.remove('active'));
-        navItems.forEach(n => n.classList.remove('active'));
-        sec.classList.add('active');
-        btn.classList.add('active');
-    }));
+    _bindHelpPager(dlg);
 }
 
 async function _openSettingsDialog() {
@@ -1005,8 +1134,8 @@ function _applyTier(tier) {
         b.classList.toggle('active', b.dataset.tier === tier);
     });
     if (_voxelSpec) {
-        _voxelSpec.tier = tier;
-        setVoxelSpec(_voxelSpec);
+        const base = _baseVoxelSpec ?? _voxelSpec;
+        _applyEnrichedSpec(base, _voxelNotes(), _lastVoxelSeed || _voxelSeed);
     }
 }
 

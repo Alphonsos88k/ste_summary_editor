@@ -53,9 +53,8 @@
                 <h3>TOC &amp; Figurine Controls</h3>
                 <ul>
                     <li><b>+ Add / &#x1F4AC; Suggest / &#x2B07; Export ZIP</b> — Create custom chapters, ask AI for missing topics, or download all chapters as a dated <code>.zip</code> bundle (auto-split at 9.5 KB).</li>
-                    <li><b>&#9673;</b> Reset camera to your default angle · <b>&#10227;</b> Auto-spin · <b>&#8857;</b> Fit full diorama.</li>
-                    <li><b>&#10022; Generate 3D Figurine</b> — Renders the figurine from your card + Figurine Appearance Notes.</li>
-                    <li><b>&#9889; Quick Sync</b> — Distills Appearance &amp; Personality chapters into Figurine Appearance Notes.</li>
+                    <li><b>Top-right of canvas:</b> <b>&#9673;</b> Reset view (default camera angle) · <b>&#10227;</b> Auto-spin · <b>&#8857;</b> Fit full diorama.</li>
+                    <li><b>Bottom-right of canvas:</b> <b>&#10022; Generate 3D</b> — renders figurine from your card + Appearance Notes (Shift-click for random seed) · <b>&#9889; Quick Notes</b> — distills Appearance &amp; Personality into Appearance Notes.</li>
                     <li><b>Drag / Scroll</b> — Orbit left/right and zoom manually.</li>
                 </ul>
             </div>
@@ -70,11 +69,13 @@
                     <li>Pick a <b>Pose</b> (Hero, Action, Angelic, Relaxed) live without spending API tokens.</li>
                     <li>Click <b>&#10022;</b> to generate a structured semantic spec; the engine builds all 3D geometry deterministically without mangled coordinates.</li>
                 </ol>
+                <p><b>Highlights:</b> body builds (<code>skinny</code>..<code>fat</code>), heights (<code>tiny</code>..<code>giant</code>), shoulder widths (<code>narrow</code>..<code>heroic</code>), belly shapes (<code>flat</code>/<code>chubby</code>/<code>potbelly</code>/<code>rotund</code>), species (<code>orc</code>, <code>lion</code>, <code>raccoon</code>, <code>elf</code>) plus composable <code>ears</code>, <code>tusks</code>, and <code>tail</code> styles (<code>ringed</code>, <code>lion</code>, <code>demon</code>, <code>fluffy</code>, <code>bob</code>), varied hairstyles (<code>messy</code>, <code>fade</code>, <code>bangs</code>, <code>long</code>, etc.), optional belts (omitted on hoodies/streetwear/robes unless worn), witch hats, hoods, and expressions like <code>grin</code>, <code>fierce</code>, <code>wink</code>, <code>sad</code>, and <code>sleepy</code>. Mix any skin/hair/eye colors, height, shoulders, footwear (<code>hooves</code>/<code>paws</code>/<code>sneakers</code>/<code>boots</code>), and appendages freely — no fixed presets!</p>
+                <p><b>Appearance Notes win:</b> plain words are read directly — e.g. <i>"skinny elf witch with a black hood and a staff"</i> or <i>"tall red orc, fade, hooves, demon tail, no belt"</i>. Roles (witch, wizard, knight, rogue, pirate, dwarf, demon…) fill in matching outfits and gear; colour words apply to the item after them (<i>purple witch hat</i>, <i>green-skinned</i>); <i>no …</i> / <i>without …</i> removes a trait. Wings appear only when the notes mention them; without notes, random figurines sometimes get wings.</p>
             </div>
             <div class="se-cfm-an-help-page" hidden>
                 <h3>Settings (&#9881;)</h3>
                 <ul>
-                    <li><b>Default tier &amp; Token budgets</b> — control initial detail tier and output budgets for Generate Figurine, Quick Sync, and Chapter Regen.</li>
+                    <li><b>Default tier &amp; Token budgets</b> — control initial detail tier and output budgets for Generate 3D, Quick Notes, and Chapter Regen.</li>
                     <li><b>Stage tone</b> — override backdrop lighting mood (Bright Warm/Cool/Green/Pink/Amber studio or Dark Dramatic/Eerie).</li>
                     <li><b>Camera angle</b> — default framing: Hero 3/4 low angle, Straight on, or Quarter left.</li>
                 </ul>
@@ -109,19 +110,26 @@
             <div class="se-cfm-an-help-page">
                 <h3>3D Hair, Wings &amp; Outfits</h3>
                 <ul>
-                    <li><b>Hair styles:</b> short, curly, long, spiky, ponytail, bun, braids, hooded cowl, bald + sculpted facial hair (stubble, mustache, goatee, beard).</li>
-                    <li><b>Wings:</b> multi-layer feathered <b>angel</b> wings, <b>valkyrie</b> helmet plumes, <b>demon</b> bat wings, luminous <b>fairy</b> wings.</li>
-                    <li><b>Outfit shells &amp; Props:</b> open jacket/coat (shows shirt or belly fur), suspenders, armor, hoodie, 3D belt buckles, sword, dagger, staff, shield, book, lantern.</li>
-                    <li><b>Proportions &amp; Poses:</b> standard or chibi; Hero, Action, Angelic (floating), and Relaxed stances.</li>
+                    <li><b>Hair styles:</b> short, messy, fade, bangs, curtain, mohawk, curly, wavy, long, flowing, spiky, ponytail, bun, braids, hooded cowl, bald + sculpted facial hair (stubble, mustache, goatee, beard).</li>
+                    <li><b>Wings:</b> multi-layer feathered <b>angel</b> wings, <b>valkyrie</b> helmet plumes, <b>demon</b> / <b>bat</b> wings, luminous <b>fairy</b> wings.</li>
+                    <li><b>Headwear:</b> pointed <b>witch hat</b>, hat, crown, halo, horns, antlers, glasses, and the <b>hooded</b> cowl.</li>
+                    <li><b>Outfit shells &amp; Props:</b> open jacket/coat (shows shirt or belly fur), suspenders, armor, hoodie, optional 3D belt buckles (skipped on casual hoodies/streetwear/robes unless worn), sword, dagger, axe/battleaxe, staff, shield, book, lantern.</li>
+                    <li><b>Body, Shoulders &amp; Expressions:</b> builds (<code>skinny</code>..<code>fat</code>), heights (<code>tiny</code>..<code>giant</code>), shoulder widths (<code>narrow</code>..<code>heroic</code>), belly (<code>flat</code>/<code>chubby</code>/<code>potbelly</code>/<code>rotund</code>), standard or chibi proportions; Hero, Action, Angelic, and Relaxed poses; <code>smirk</code>, <code>grin</code>, <code>determined</code>, <code>cheerful</code>, <code>fierce</code>, <code>stoic</code>, <code>curious</code>, <code>wink</code>, <code>sad</code>, <code>sleepy</code>.</li>
                 </ul>
             </div>
             <div class="se-cfm-an-help-page" hidden>
-                <h3>Anthro Zones &amp; Dioramas</h3>
+                <h3>Species, Composable Traits &amp; Dioramas</h3>
                 <ul>
-                    <li><b>Anthro biped:</b> automatic snout, tapered top ears, optional <code>belly</code>, <code>face_mask</code>, <code>ear_inner</code> zones, palmate antlers, and dark cloven hooves.</li>
+                    <li><b>Species &amp; Composable traits:</b> <code>human</code>, <code>elf</code>, <code>orc</code>, plus anthro <code>lion</code> &amp; <code>raccoon</code> — freely mix any skin, hair, and eye colors with <code>ears</code> (<code>human</code>/<code>elf</code>/<code>orc</code>/<code>lion</code>/<code>raccoon</code>/<code>cat</code>), <code>tusks</code> (<code>true</code>/<code>false</code>), <code>tail</code> styles (<code>ringed</code>, <code>lion</code>, <code>demon</code>, <code>fluffy</code>, <code>bob</code>), footwear (<code>hooves</code>, <code>paws</code>, <code>sneakers</code>, <code>boots</code>), optional <code>belly</code>/<code>face_mask</code>/<code>ear_inner</code> zones, antlers, and horns without fixed presets.</li>
                     <li><b>Diorama bases:</b> bevel-edged 3D figurine plinths for forest, autumn, castle, lake, cave, dungeon, clouds, city, ice, fire, and arcane scenes.</li>
                 </ul>
             </div>
+        </div>
+
+        <div class="se-cfm-an-help-pager">
+            <button class="se-cfm-an-help-prev">&#8249; Prev</button>
+            <span class="se-cfm-an-help-page-num"></span>
+            <button class="se-cfm-an-help-next">Next &#8250;</button>
         </div>
 
     </div>
