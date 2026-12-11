@@ -32,6 +32,7 @@
 - **Chat Files panel** — browse JSONL chat files, build a node canvas, run LLM analysis against summary entries
 - **Export** to `.txt` / `.json` / `.yaml`; scoped by arc or selection; databank inject; auto-inject on export
 - **Visual tools** — timeline diagram, location bubble chart, editable Memory Graph (vis-network), story index, output planner
+- **Character Codex** — two-page character biography booklet paired with a modular Three.js 3D low-poly figurine showcase
 
 <details>
 <summary><strong>Full feature table</strong></summary>
@@ -65,6 +66,7 @@
 | **Chat File Analysis** | Browse JSONL chat files in a multi-tab node canvas; connect a file to summary entries; run a two-pass LLM pipeline (Pass 1: structured digest; Pass 2: per-entry REWRITE / SPLIT / MERGE / SWAP / NO_CHANGE recommendations); changes staged and undo-safe |
 | **Chat File Content Search** | Searches message content across all chat files (debounced, cached); floating find bar with ‹ › prev/next; works across JSONL, Plain, YAML, and Form views |
 | **Branch Family Colours** | Reads `chat_metadata.main_chat` from each chat file header to detect ST branch/checkpoint relationships; assigns a unique colour per family — parent gets full-opacity left border, branch children get 65% alpha border + indent; standalone/orphaned files get a grey border; Date/Groups sort toggle clusters families together |
+| **Character Codex** | `📖 Character Codex` in Edit tab: two-page biography booklet (per-section lock toggles `🔒`/`🔓`, NSFW blur/reveal, custom sections, ZIP export ≤9.5 KB auto-split) paired with a Three.js 3D low-poly figurine showcase (3 detail tiers, 15 hairstyles, dad-bod/dynamic builds, species, `hooves`/`paws`/`claws`/`barefoot`, poses, and 13 beveled dioramas) |
 
 </details>
 
@@ -152,6 +154,7 @@ bash scripts/deploy.sh --clean
 - **Timeline view** — monthly-grouped, alternating above/below axis, causality arrows
 - **Location Bubbles** — physics-based bubble cluster chart by visit frequency
 - **Memory Graph** — glowing, hand-curated network: story entries/locations/acts are mirrored in as nodes (deleted ones stay gone until restored), you add your own nodes, categories (8 built-in + custom colours) and labelled directed relationships by hand; category pills with overflow, search, fit, explode, physics; your layout is saved
+- **Character Codex** — `📖 Character Codex`: fixed left showcase/identity page with interactive 3D low-poly figurine + right paginated TOC & biography section editor with section locks, NSFW toggle, AI Suggest, and ZIP export
 - **Utils panel** — Find & Replace (with fuzzy mode + threshold slider), Story Index, Tag Browser, Causal Links, Range Colors, **Output Planner**, **Bulk Refine**
 - **Output Planner** — view estimated export sizes per file range; split at entry boundary, merge, or auto-balance
 - **System Prompts Hub** — view and edit all LLM prompts; shows which feature each prompt belongs to
@@ -199,6 +202,7 @@ summary-editor/
 │   ├── fuse.min.js             Fuse.js v7.0.0 fuzzy search
 │   ├── diff.min.js             jsdiff v7.0.0 line diff
 │   ├── localforage.min.js      localForage async storage
+│   ├── three.module.min.js     Three.js 0.158 (local only, gitignored; CDN fallback)
 │   └── vis-network.min.js      vis-network 10.1.7 (local only, gitignored; CDN fallback)
 │
 ├── src/
@@ -244,7 +248,10 @@ summary-editor/
 │   │   ├── memory-graph-link.js Shift+drag and click-to-link gestures
 │   │   ├── memory-graph-edge-popover.js Relationship label + context node popover
 │   │   ├── memory-graph-editor.js Inline node editor (name, text, category)
-│   │   ├── memory-graph-category-dialog.js New category dialog
+│   │   ├── memory-graph-renumber.js Remap entry node references on split/move/swap/merge/delete
+│   │   ├── memory-graph-reset.js Reset graph helper (all or user-added nodes only)
+│   │   ├── memory-graph-store.js Per-character graph save/load in ST user files & localForage
+│   │   └── memory-graph-category-dialog.js New category dialog
 │   │   └── vis-loader.js       Lazy vis-network loader (lib/ then CDN)
 │   │
 │   ├── editor/
@@ -281,7 +288,9 @@ summary-editor/
 │       ├── rag-reword.js          RAG reword integration shim
 │       ├── chat-files-manager.js  Chat Files panel orchestrator — tabs, toolbar, file list, init
 │       ├── chat-files-editor.js   File editor within Chat Files — syntax highlight, find bar, views
-│       └── chat-files-analyser.js LiteGraph canvas — node types, sidebar, run pipeline, dialogs
+│       ├── chat-files-analyser.js LiteGraph canvas — node types, sidebar, run pipeline, dialogs
+│       ├── codex.js               Two-page Character Codex booklet, locks, ZIP export
+│       └── codex-voxel*.js        Modular 3D voxel figurine renderer (materials, stage, body, belly, hair, facial hair, footwear, garments, wings, props, dioramas, notes parser, randomizer)
 │
 ├── templates/                  HTML templates loaded at runtime via fetch
 │   ├── modal.html              Main panel shell (tabs, Review table container)
@@ -292,8 +301,11 @@ summary-editor/
 │   └── partials/               Feature-specific partial templates (dialogs, panels, cards)
 │
 ├── notes/                      Internal dev notes (gitignored)
+│   ├── CURRENT_CONTEXT.md      Active session snapshot, status & log
+│   ├── CHARACTER_CODEX.md      Character Codex booklet & 3D voxel renderer spec
 │   ├── WISHLIST.md             Active feature backlog
 │   ├── FEATURES_ARCHIVE.md     Completed feature history (wiki seed content)
+│   ├── PEERS_EXTENSIONS.md     Reference comparison of other ST extensions
 │   ├── SILLYTAVERN_NOTES.md    ST API patterns, import rules, gotchas
 │   ├── DEV.md                  Dev toolkit usage guide
 │   ├── WORKFLOW.md             Git / CI / CD workflow reference
@@ -319,6 +331,8 @@ summary-editor/
 | State | `localStorage` + `localForage` (async fallback) |
 | Templates | HTML files loaded via `fetch` at runtime |
 | Node canvas | LiteGraph.js (Analyse tab) |
+| Knowledge graph | vis-network 10.1.7 (Memory Graph) |
+| 3D figurine renderer | Three.js 0.158 (Character Codex) |
 | Fuzzy search | Fuse.js v7.0.0 |
 | Diff rendering | jsdiff v7.0.0 |
 | Linting | ESLint 9 |
