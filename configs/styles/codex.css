@@ -96,13 +96,22 @@
     display: block;
 }
 
-/* 3 stacked control buttons to the right of the canvas */
+/* Control buttons split top-right (camera) and bottom-right (generation) of canvas */
 .se-cx-voxel-ctrls {
     display: flex;
     flex-direction: column;
+    justify-content: space-between;
+    align-self: stretch;
     gap: 5px;
     flex-shrink: 0;
-    padding-top: 2px;
+    padding: 2px 0;
+}
+
+.se-cx-voxel-ctrls-top,
+.se-cx-voxel-ctrls-bottom {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
 }
 
 .se-cx-vctl {

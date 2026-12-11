@@ -173,6 +173,30 @@ const _SHIELD_CREST_GRID = [
     '....R....',
 ];
 
+const _AXE_HEAD_GRID = [
+    '......MME.',
+    '....BBMMME',
+    '..DBBBBMME',
+    'DDBBBBBMME',
+    'DDBBFFBMME',
+    'DDBBBBBMME',
+    '.DDBBBBMME',
+    '...BBBMMME',
+    '.....MMME.',
+    '.......EE.',
+];
+
+const _BATTLEAXE_HEAD_GRID = [
+    '.EMM.....MME.',
+    'EMMMB...BMMME',
+    'EMMBBBDBBBMME',
+    'EMMBBFFFBBMME',
+    'EMMBBFFFBBMME',
+    'EMMBBBDBBBMME',
+    'EMMMB...BMMME',
+    '.EMM.....MME.',
+];
+
 // ─── Pixel-plane voxel extruder ─────────────────────────────────────────────
 
 /**
@@ -351,6 +375,19 @@ function _addValkyriePlumes(group, baseColor, sc, ctx) {
 }
 
 /**
+ * Attach an inner shoulder-blade strut anchoring a wing pivot forward into
+ * skinny, medium, and fat torsos (`minZ <= -0.22`).
+ * @param {any} pivot
+ * @param {string} baseColor
+ * @param {number} side
+ * @param {number} sc
+ * @param {VoxelCtx} ctx
+ */
+function _addShoulderBladeStrut(pivot, baseColor, side, sc, ctx) {
+    pivot.add(ctx.box(0.10 * sc, 0.11 * sc, 0.32, ctx.darken(baseColor, 0.24), side * -0.02 * sc, 0.015 * sc, 0.152));
+}
+
+/**
  * Populate one side of an angel/feathered wing inside its pivot group.
  * @param {any} pivot
  * @param {{ side: number, baseColor: string, tier: string, sc: number }} spec
@@ -363,8 +400,7 @@ function _populateAngelWing(pivot, spec, ctx) {
     const palette = { H: highlight, B: baseColor, S: tipShadow };
     const { anchor, mirrorX } = _wingOrientation(side);
 
-    // Inner shoulder-blade strut anchoring wing hinge into upper back
-    pivot.add(ctx.box(0.10 * sc, 0.11 * sc, 0.26, ctx.darken(baseColor, 0.24), side * -0.02 * sc, 0.015 * sc, 0.122));
+    _addShoulderBladeStrut(pivot, baseColor, side, sc, ctx);
 
     // Arched upper wing-crest / shoulder ridge in warm highlight
     const crestSpecs = [
@@ -412,8 +448,7 @@ function _populateDemonWing(pivot, spec, ctx) {
     const membraneShade = ctx.mixColor(baseColor, '#140812', 0.38);
     const { anchor, mirrorX } = _wingOrientation(side);
 
-    // Inner shoulder-blade strut anchoring wing hinge into upper back
-    pivot.add(ctx.box(0.10 * sc, 0.11 * sc, 0.26, ctx.darken(baseColor, 0.26), side * -0.02 * sc, 0.015 * sc, 0.122));
+    _addShoulderBladeStrut(pivot, baseColor, side, sc, ctx);
 
     // Arched 3D leading bone struts + elbow horn spur
     ctx.boxes(pivot, boneDark, [
@@ -465,8 +500,7 @@ function _populateFairyWing(pivot, spec, ctx) {
         E: ctx.lighten(baseColor, 0.48),
     };
 
-    // Inner shoulder-blade strut anchoring wing hinge into upper back
-    pivot.add(ctx.box(0.10 * sc, 0.11 * sc, 0.26, ctx.darken(baseColor, 0.22), side * -0.02 * sc, 0.015 * sc, 0.122));
+    _addShoulderBladeStrut(pivot, baseColor, side, sc, ctx);
 
     const wingPlane = buildPixelPlane(_FAIRY_WING_GRID, palette, {
         pixelSize: 0.08 * sc,
@@ -810,8 +844,97 @@ function _buildLanternProp(color, side, sc, ctx) {
 }
 
 /**
+ * Build a lumberjack woodaxe/hatchet or double-bit battleaxe with a stout
+ * beveled oak handle, dark leather grip wrap, and pixel-plane steel axe head.
+ * @param {string} color
+ * @param {number} side
+ * @param {number} sc
+ * @param {VoxelCtx} ctx
+ * @param {boolean} [isDouble]
+ * @returns {any}
+ */
+function _buildAxeProp(color, side, sc, ctx, isDouble = false) {
+    const prop = new ctx.THREE.Group();
+    prop.position.set(side * 0.06, -1.05, 0.24);
+    prop.rotation.set(1.05, 0, side * -0.05);
+
+    const oak = '#6a4220';
+    const oakLight = ctx.lighten(oak, 0.08);
+    const oakDark = ctx.darken(oak, 0.14);
+
+    // Stout beveled oak shaft, upper neck shoulder, top cap, leather grip, and pommel
+    prop.add(ctx.box(0.082 * sc, 1.24 * sc, 0.088 * sc, oak, 0, 0.30 * sc, 0));
+    prop.add(ctx.box(0.098 * sc, 0.18 * sc, 0.104 * sc, oakLight, 0, 0.68 * sc, 0));
+    prop.add(ctx.box(0.092 * sc, 0.07 * sc, 0.098 * sc, oakDark, 0, 0.945 * sc, 0));
+    prop.add(ctx.box(0.104 * sc, 0.24 * sc, 0.11 * sc, '#2a1c14', 0, -0.06 * sc, 0));
+    prop.add(ctx.box(0.114 * sc, 0.075 * sc, 0.12 * sc, oakDark, 0, -0.35 * sc, 0));
+    prop.add(ctx.box(0.072 * sc, 0.05 * sc, 0.076 * sc, color, 0, -0.405 * sc, 0));
+
+    // Pixel-plane single-or-double steel axe head + 3D forged socket cheek plate
+    const pixelSize = 0.056 * sc;
+    const grid = isDouble ? _BATTLEAXE_HEAD_GRID : _AXE_HEAD_GRID;
+    const palette = {
+        E: '#eef4fc',
+        M: '#b4c0d2',
+        B: '#6c788a',
+        D: '#3d4552',
+        F: isDouble ? color : '#525c6c',
+    };
+    const head = buildPixelPlane(grid, palette, {
+        pixelSize,
+        thickness: 0.115 * sc,
+        anchor: 'center',
+        emissiveChars: isDouble ? 'F' : '',
+    }, ctx);
+    head.rotation.y = -Math.PI * 0.5;
+    head.position.set(0, isDouble ? 0.70 * sc : 0.67 * sc, isDouble ? 0 : 3 * pixelSize);
+    prop.add(head);
+
+    prop.add(ctx.box(0.134 * sc, 0.22 * sc, 0.132 * sc, '#465060', 0, 0.705 * sc, isDouble ? 0 : 0.015 * sc));
+    return prop;
+}
+
+/**
+ * Dispatch handheld prop construction by normalized prop type.
+ * @param {string} type
+ * @param {string} color
+ * @param {number} side
+ * @param {number} sc
+ * @param {VoxelCtx} ctx
+ * @returns {any|null}
+ */
+function _createPropByType(type, color, side, sc, ctx) {
+    if (type === 'sword' || type === 'blade' || type === 'katana' || type === 'greatsword') {
+        return _buildSwordProp(color, side, { sc: type === 'greatsword' ? sc * 1.15 : sc, isDagger: false }, ctx);
+    }
+    if (type === 'dagger' || type === 'knife') {
+        return _buildSwordProp(color, side, { sc, isDagger: true }, ctx);
+    }
+    if (type === 'axe' || type === 'woodaxe' || type === 'hatchet') {
+        return _buildAxeProp(color, side, type === 'hatchet' ? sc * 0.8 : sc, ctx, false);
+    }
+    if (type === 'battleaxe') {
+        return _buildAxeProp(color, side, sc * 1.12, ctx, true);
+    }
+    if (type === 'staff' || type === 'wand' || type === 'scepter' || type === 'rod') {
+        return _buildStaffProp(color, side, sc, ctx);
+    }
+    if (type === 'shield' || type === 'buckler') {
+        return _buildShieldProp(color, side, sc, ctx);
+    }
+    if (type === 'book' || type === 'tome' || type === 'grimoire' || type === 'codex') {
+        return _buildBookProp(color, side, sc, ctx);
+    }
+    if (type === 'lantern' || type === 'lamp') {
+        return _buildLanternProp(color, side, sc, ctx);
+    }
+    return null;
+}
+
+/**
  * Attach a handheld voxel/pixel-plane prop to `limbs.armL` or `limbs.armR`.
- * Supports `sword`, `dagger`, `staff`, `shield`, `book`, and `lantern`.
+ * Supports `sword`, `dagger`, `axe` (`woodaxe`/`hatchet`/`battleaxe`), `staff`,
+ * `shield`, `book`, and `lantern`.
  *
  * @param {VoxelLimbs} limbs - `{ armL, armR }` pivot groups.
  * @param {VoxelAcc|string} acc - Prop accessory spec.
@@ -829,24 +952,9 @@ export function addVoxelProp(limbs, acc, colors, ctx) {
 
     const target = _resolvePropTarget(limbs, type, pos);
     if (!target) return null;
-    const { arm, side } = target;
 
-    let prop = null;
-    if (type === 'sword' || type === 'blade' || type === 'katana' || type === 'greatsword') {
-        prop = _buildSwordProp(color, side, { sc: type === 'greatsword' ? sc * 1.15 : sc, isDagger: false }, ctx);
-    } else if (type === 'dagger' || type === 'knife') {
-        prop = _buildSwordProp(color, side, { sc, isDagger: true }, ctx);
-    } else if (type === 'staff' || type === 'wand' || type === 'scepter' || type === 'rod') {
-        prop = _buildStaffProp(color, side, sc, ctx);
-    } else if (type === 'shield' || type === 'buckler') {
-        prop = _buildShieldProp(color, side, sc, ctx);
-    } else if (type === 'book' || type === 'tome' || type === 'grimoire' || type === 'codex') {
-        prop = _buildBookProp(color, side, sc, ctx);
-    } else if (type === 'lantern' || type === 'lamp') {
-        prop = _buildLanternProp(color, side, sc, ctx);
-    }
-
+    const prop = _createPropByType(type, color, target.side, sc, ctx);
     if (!prop) return null;
-    arm.add(prop);
+    target.arm.add(prop);
     return prop;
 }

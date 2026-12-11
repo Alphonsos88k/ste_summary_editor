@@ -20,6 +20,7 @@ For anthro fur: use the natural animal tone leaning slightly brighter than reali
   "build": "medium",
   "proportion": "standard",
   "pose": "hero",
+  "expression": "smirk",
   "colors": {
     "skin":          "#f4c08a",
     "hair":          "#6b4423",
@@ -51,7 +52,10 @@ template:     "humanoid" | "anthro_biped" | "robot" | "monster"
 
 tier:         Preserve whatever tier was requested — do NOT change it.
 
-build:        "slim" | "medium" | "stocky" | "tall" | "short"
+build:        "skinny" | "slim" | "medium" | "muscular" | "stocky" | "fat" | "tall" | "short"
+              skinny   — noticeably thin waist, arms, and legs
+              muscular — broad chest and shoulders with an athletic narrow waist
+              fat      — protruding 3D rounded belly and wide frame
 
 proportion:   "standard" | "chibi"
               "chibi" enlarges the head for cute/miniature toy figurine look.
@@ -61,6 +65,8 @@ pose:         "hero" | "action" | "floating" | "relaxed"
               action   — dynamic forward combat stride (ideal with sword/staff)
               floating — hovering angelic/magical pose with gentle wing/arm poise
               relaxed  — upright calm showcase stance
+
+expression:   "smirk" | "grin" | "determined" | "cheerful" | "fierce" | "stoic" | "curious" | "wink"
 
 hair_style:   "short" | "curly" | "long" | "spiky" | "ponytail" | "bun" | "braids" | "hooded" | "bald"
               Built procedurally as 3-tone sculpted 3D voxel hair clusters:
@@ -112,15 +118,15 @@ accessories:  [{ "type": "...", "color": "#hex", "size": "small|medium|large", "
               Wings: wings — supports "style": "angel" (default multi-layer feathered),
                      "valkyrie" (winged helmet plumes with position "head_top"),
                      "demon" (ribbed bat wings), "fairy" (luminous emissive wings)
-              Props (held in hands): sword | dagger | staff | shield | book | lantern
+              Props (held in hands): sword | dagger | axe | staff | shield | book | lantern
                      (optionally set position "left_hand" or "right_hand")
 
 Note: Do NOT output raw custom_parts coordinates unless an extraordinary creature anatomy cannot be expressed through the semantic fields above. Prefer hair_style, outfit_style, shoes_style, wings.style, pose, and props.
 
 ━━━ TIER COMPLEXITY BUDGETS ━━━
 
-minimum: Max 2 accessories (no props/tattoos/shirt_pattern/outfit_style/backdrop).
-medium:  Max 4 accessories, max 2 tattoos, outfit shells + diorama base-plate active.
-high:    Max 6 accessories, all tattoos, multi-layer angel wings, full props & dioramas.
+minimum: Max 2 accessories (no props/tattoos/shirt_pattern/outfit_style/backdrop). Clean base silhouette.
+medium:  Max 4 accessories, max 2 tattoos; adds layered outfits (outfit_style / shirt_pattern) + diorama backdrop baseplate.
+high:    Max 6 accessories, all tattoos; adds micro-voxel hair/clothing curls + cuffs/gloves + ambient particles, multi-layer angel wings, full props & dioramas.
 
 Silently trim least-important items if budget exceeded.

@@ -11,7 +11,7 @@ import { TEMPLATES } from '../core/constants.js';
 import { registerPrompt, getPrompt } from '../core/system-prompts.js';
 import { state } from '../core/state.js';
 import { buildZipBlob, downloadFile } from '../export/export.js';
-import { initVoxel, disposeVoxel, setVoxelSpec, setView, setStageTone, setPose, toggleSpin, defaultSpec } from './codex-voxel.js';
+import { initVoxel, disposeVoxel, setVoxelSpec, setView, setStageTone, setPose, toggleSpin, defaultSpec, randomizeSpec, enrichSpecFromNotes } from './codex-voxel.js';
 
 // ─── Prompt registration ──────────────────────────────────────────────────
 
@@ -53,7 +53,7 @@ const SECTION_KEYS = SECTION_DEFS.map(s => s.key);
 
 const _SETTINGS_KEY = 'se-cx-settings';
 const _SETTINGS_DEF = {
-    defaultTier: 'minimum', voxelTokens: 900, quickTokens: 300, regenTokens: 800,
+    defaultTier: 'high', voxelTokens: 900, quickTokens: 300, regenTokens: 800,
     stageTone: 'auto', voxCamera: 'front',
 };
 
@@ -80,8 +80,12 @@ let _dossierEdited  = {};     // key → timestamp of last edit/gen
 let _customSections = [];
 let _nsfwRevealed   = new Set();
 let _lockedSections = new Set();
-let _voxelSpec  = null;
-let _voxelTier  = _settings.defaultTier;
+let _voxelSpec     = null;
+let _baseVoxelSpec = null;
+let _voxelTier     = _settings.defaultTier;
+let _voxelSeed     = 1;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let _notesTimer    = null;
 
 // ─── Public API ──────────────────────────────────────────────────────────
 
@@ -119,7 +123,11 @@ export function closeCodex() {
     _customSections = [];
     _nsfwRevealed   = new Set();
     _lockedSections = new Set();
+    clearTimeout(_notesTimer);
+    _notesTimer     = null;
     _voxelSpec      = null;
+    _baseVoxelSpec  = null;
+    _voxelSeed      = 1;
 }
 
 // ─── Page model ──────────────────────────────────────────────────────────
@@ -780,10 +788,63 @@ function _editedLabel(key) {
 
 // ─── Voxel integration ────────────────────────────────────────────────────
 
+const _VARIATION_DIRECTIVES = [
+    'Creative variation: bold heroic contrapposto pose, confident smirk, layered cloak or structured jacket, dramatic rim lighting.',
+    'Creative variation: dynamic forward action stride, fierce grin, asymmetric weapon prop + travel gear, warm forest or autumn baseplate.',
+    'Creative variation: hovering floating pose, serene or winking expression, luminous ethereal wings or halo, cool arcane cloud diorama.',
+    'Creative variation: relaxed showcase stance, cheerful or curious expression, patterned shirt + signature book or lantern, castle or lake baseplate.',
+    'Creative variation: lean skinny or agile silhouette, determined expression, hooded rogue cowl + dagger or axe, eerie cave or dungeon mood.',
+    'Creative variation: broad muscular or sturdy hero silhouette, confident grin, sculpted armor + axe or shield, dramatic spotlight backdrop.',
+    'Creative variation: whimsical chibi or playful stance, mischievous wink, vivid accent trim + scholar or artisan gear, sunlit grove diorama.',
+    'Creative variation: commanding upright presence, stoic expression, regal cape/crown or suspenders + ornate trim, misty twilight atmosphere.',
+];
+
+function _voxelNotes() {
+    return _panel?.querySelector('#se-cx-voxel-notes')?.value.trim() ?? '';
+}
+
+function _nextVoxelSeed() {
+    _voxelSeed++;
+    return (_voxelSeed ^ Date.now() ^ Math.floor(Math.random() * 1e6)) >>> 0;
+}
+
+function _hasConfiguredApi() {
+    if (typeof SillyTavern === 'undefined') return false;
+    return Boolean(SillyTavern.getContext?.()?.chatCompletionSettings?.chat_completion_source);
+}
+
+function _buildVoxelPrompt(notes) {
+    const { context } = _buildContext();
+    const directive   = _VARIATION_DIRECTIVES[_voxelSeed % _VARIATION_DIRECTIVES.length];
+    const base        = notes
+        ? `Character context:\n${context}\n\nAdditional voxel notes:\n${notes}`
+        : `Character context:\n${context}`;
+    return `${base}\n\n${directive}\nVariation seed: #${_voxelSeed}`;
+}
+
+function _applyEnrichedSpec(baseSpec, notes, seed) {
+    _baseVoxelSpec  = baseSpec;
+    const spec      = enrichSpecFromNotes(structuredClone(baseSpec), notes, seed);
+    const poseSel   = _panel?.querySelector('#se-cx-pose-select');
+    spec.tier       = _voxelTier;
+    if (!spec.pose && poseSel?.value) spec.pose = poseSel.value;
+    if (poseSel && spec.pose) poseSel.value = spec.pose;
+    _voxelSpec      = spec;
+    const frame     = _panel?.querySelector('#se-cx-voxel-frame');
+    if (frame) setVoxelSpec(spec);
+}
+
 async function _initVoxel() {
     const frame = _panel?.querySelector('#se-cx-voxel-frame');
     if (!frame) return;
-    const ok = await initVoxel(frame, _voxelSpec ?? defaultSpec());
+    if (!_voxelSpec) {
+        _baseVoxelSpec  = randomizeSpec(Date.now());
+        _voxelSpec      = enrichSpecFromNotes(structuredClone(_baseVoxelSpec), _voxelNotes(), _voxelSeed);
+        _voxelSpec.tier = _voxelTier;
+    }
+    const poseSel = _panel?.querySelector('#se-cx-pose-select');
+    if (poseSel && _voxelSpec.pose) poseSel.value = _voxelSpec.pose;
+    const ok = await initVoxel(frame, _voxelSpec);
     if (ok) {
         setStageTone(_settings.stageTone);
         setView(_settings.voxCamera);
@@ -802,29 +863,26 @@ function _setVoxelBtnsEnabled(enabled) {
     });
 }
 
-async function _generateVoxelSpec() {
+/** @param {MouseEvent} [ev] */
+async function _generateVoxelSpec(ev) {
     if (_generating || !_panel) return;
-    const notes   = _panel.querySelector('#se-cx-voxel-notes')?.value.trim() ?? '';
-    const { context } = _buildContext();
-    const userMsg = notes
-        ? `Character context:\n${context}\n\nAdditional voxel notes:\n${notes}`
-        : `Character context:\n${context}`;
+    const notes = _voxelNotes();
+    const seed  = _nextVoxelSeed();
 
-    _generating = true;
-    const btn = _panel.querySelector('#se-cx-vctl-regen');
+    if (ev?.shiftKey || !_hasConfiguredApi()) {
+        _applyEnrichedSpec(randomizeSpec(seed), notes, seed);
+        return;
+    }
+
+    const userMsg = _buildVoxelPrompt(notes);
+    _generating   = true;
+    const btn     = _panel.querySelector('#se-cx-vctl-regen');
     if (btn) btn.textContent = '…';
 
     try {
         const sys = getPrompt('codex-voxel-spec');
         const raw = await _callApi(_buildMessages(sys, userMsg), _settings.voxelTokens);
-        const spec = _parseJson(raw);
-        const poseSel = _panel.querySelector('#se-cx-pose-select');
-        spec.tier  = _voxelTier;
-        if (!spec.pose && poseSel?.value) spec.pose = poseSel.value;
-        if (poseSel && spec.pose) poseSel.value = spec.pose;
-        _voxelSpec = spec;
-        const frame = _panel?.querySelector('#se-cx-voxel-frame');
-        if (frame) setVoxelSpec(spec);
+        _applyEnrichedSpec(_parseJson(raw), notes, seed);
     } catch (err) {
         globalThis.alert(`Voxel spec failed: ${err.message}`);
     } finally {
@@ -876,8 +934,17 @@ function _bindVoxelControls() {
     _panel?.querySelectorAll('.se-cx-tier-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             _voxelSpec ??= defaultSpec();
-            _applyTier(btn.dataset.tier ?? 'minimum');
+            _applyTier(btn.dataset.tier ?? 'high');
         });
+    });
+
+    _panel?.querySelector('#se-cx-voxel-notes')?.addEventListener('input', () => {
+        clearTimeout(_notesTimer);
+        _notesTimer = setTimeout(() => {
+            if (!_panel || !_voxelSpec) return;
+            const base = _baseVoxelSpec ?? _voxelSpec;
+            _applyEnrichedSpec(base, _voxelNotes(), _voxelSeed);
+        }, 250);
     });
 
     const poseSel = _panel?.querySelector('#se-cx-pose-select');
@@ -892,6 +959,7 @@ function _bindVoxelControls() {
 function _applyPose(pose) {
     _voxelSpec ??= defaultSpec();
     _voxelSpec.pose = pose;
+    if (_baseVoxelSpec) _baseVoxelSpec.pose = pose;
     setPose(pose);
 }
 
@@ -1005,8 +1073,8 @@ function _applyTier(tier) {
         b.classList.toggle('active', b.dataset.tier === tier);
     });
     if (_voxelSpec) {
-        _voxelSpec.tier = tier;
-        setVoxelSpec(_voxelSpec);
+        const base = _baseVoxelSpec ?? _voxelSpec;
+        _applyEnrichedSpec(base, _voxelNotes(), _voxelSeed);
     }
 }
 
