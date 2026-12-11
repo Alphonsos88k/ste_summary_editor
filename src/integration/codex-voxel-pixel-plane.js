@@ -21,6 +21,7 @@
  * @property {number} [headH]
  * @property {number} [armW]
  * @property {{ headW?: number, headH?: number, armW?: number, [key: string]: any }} [bodyScale]
+ * @property {{ cape?: boolean, hooded?: boolean, longHair?: boolean, hat?: boolean }} [wingFit]
  */
 
 /**

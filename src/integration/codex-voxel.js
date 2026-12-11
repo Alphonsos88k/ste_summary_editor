@@ -15,10 +15,10 @@ import { EXT_PATH } from '../core/constants.js';
 import { createDefaultSpec } from './codex-voxel-archetypes.js';
 import { buildCharacter } from './codex-voxel-character.js';
 import { buildDioramaBackdrop } from './codex-voxel-diorama.js';
-import { makeVoxelCtx } from './codex-voxel-materials.js';
+import { makeVoxelCtx, setRenderTier, setRimTarget } from './codex-voxel-materials.js';
 import { applyCharacterPose } from './codex-voxel-poses.js';
 import { CHAR_BASE_Y, THREE, rig, setThree, stageRefs } from './codex-voxel-runtime.js';
-import { applyLighting, buildGlow, configureRendererShading, createStageLights, reapplyLighting, resetStageLights, setStageToneMode } from './codex-voxel-stage.js';
+import { applyLighting, buildGlow, configureRendererShading, createStageLights, reapplyLighting, resetStageLights, setFogRange, setStageToneMode } from './codex-voxel-stage.js';
 import { disposeTextureCaches } from './codex-voxel-textures.js';
 export { randomizeSpec } from './codex-voxel-randomize.js';
 export { enrichSpecFromNotes } from './codex-voxel-notes.js';
@@ -72,15 +72,7 @@ export async function initVoxel(container, spec) {
     container.appendChild(_renderer.domElement);
 
     const activeSpec = spec ?? createDefaultSpec();
-    _currentSpec   = activeSpec;
-    _charGroup     = buildCharacter(activeSpec);
-    _backdropGroup = buildDioramaBackdrop(activeSpec, makeVoxelCtx(), stageRefs);
-    _scene.add(_charGroup);
-    _scene.add(_backdropGroup);
-    applyCharacterPose(_charGroup, rig.limbs, activeSpec, Date.now() * 0.001, rig.charBaseY);
-
-    // After builds so stage visibility rules (grid/shadow) apply
-    applyLighting(_scene, activeSpec?.lighting ?? 'standard');
+    _buildStageContents(activeSpec);
 
     _bindDrag(_renderer.domElement);
 
@@ -111,6 +103,7 @@ export function disposeVoxel() {
     resetStageLights();
     rig.charBaseY          = CHAR_BASE_Y;
     rig.heightScale = 1.0;
+    rig.armSplay    = 0;
     _currentSpec   = null;
     _lookTarget    = null;
     stageRefs.gridHelper     = null;
@@ -123,16 +116,26 @@ export function disposeVoxel() {
 
 export function setVoxelSpec(spec) {
     if (!_scene) return;
-    const activeSpec = spec ?? createDefaultSpec();
-    _currentSpec   = activeSpec;
     if (_charGroup)     { _scene.remove(_charGroup);     _disposeGroup(_charGroup);     }
     if (_backdropGroup) { _scene.remove(_backdropGroup); _disposeGroup(_backdropGroup); }
+    _buildStageContents(spec ?? createDefaultSpec());
+}
+
+// Build character + diorama for a spec. The tier picks the material path
+// (minimum = flat toon, medium/high = soft shading); the rim target keeps the
+// scenery's edge glow fainter than the character's.
+function _buildStageContents(activeSpec) {
+    _currentSpec = activeSpec;
+    setRenderTier(activeSpec.tier ?? 'minimum');
+    setRimTarget('char');
     _charGroup     = buildCharacter(activeSpec);
+    setRimTarget('scene');
     _backdropGroup = buildDioramaBackdrop(activeSpec, makeVoxelCtx(), stageRefs);
+    setRimTarget('char');
     _scene.add(_charGroup);
     _scene.add(_backdropGroup);
     applyCharacterPose(_charGroup, rig.limbs, activeSpec, Date.now() * 0.001, rig.charBaseY);
-    // After builds so stage visibility rules apply to the fresh grid
+    // After builds so stage visibility rules (grid/shadow) apply to the fresh grid
     applyLighting(_scene, activeSpec?.lighting ?? 'standard');
 }
 
@@ -172,6 +175,7 @@ function _setCamera(type) {
         front:    { pos: [2.4,  0.95, 5.4], look: [0, 1.35, 0] },  // hero 3/4 low angle (default)
         straight: { pos: [0,    1.3,  5.6], look: [0, 1.2,  0] },  // classic head-on
         quarter:  { pos: [-3.2, 1.5,  4.4], look: [0, 1.2,  0] },
+        side:     { pos: [5.8,  1.3,  0.6], look: [0, 1.2,  0] },  // profile — belly / chest depth check
         back:     { pos: [-1.5, 1.2, -5.6], look: [0, 1.3,  0] },
         fit:      { pos: [2.8 + fitBoost * 0.25, 1.2 + fitBoost * 0.22, 9.2 + fitBoost], look: [0, fitLookY, 0] },
     };
@@ -179,6 +183,7 @@ function _setCamera(type) {
     _camera.position.set(...t.pos);
     _lookTarget = new THREE.Vector3(...t.look);
     _camera.lookAt(_lookTarget);
+    setFogRange(_scene, _camera.position.distanceTo(_lookTarget));
 }
 
 // ─── Render loop ──────────────────────────────────────────────────────────
@@ -265,5 +270,6 @@ function _bindDrag(canvas) {
         offset.multiplyScalar(nextDist / dist);
         _camera.position.copy(target).add(offset);
         _camera.lookAt(target);
+        setFogRange(_scene, nextDist);
     }, { passive: false });
 }

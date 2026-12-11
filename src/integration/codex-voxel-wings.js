@@ -1,92 +1,16 @@
 /**
  * @module codex-voxel-wings
- * Articulated voxel wings: valkyrie head plumes and angel / demon / fairy
- * back wings built from pixel grids; addVoxelWings() returns the wing pivots
- * for flap animation.
+ * Articulated voxel wings: valkyrie head plumes and angel / demon / bat /
+ * fairy back wings built from the pixel grids in codex-voxel-wing-grids.js;
+ * addVoxelWings() returns the wing pivots for flap animation.
  */
 
 import { SIZE_SCALES, buildPixelPlane } from './codex-voxel-pixel-plane.js';
+import { ANGEL_COVERT_GRID, ANGEL_PRIMARY_GRID, BAT_MEMBRANE_GRID, DEMON_MEMBRANE_GRID, FAIRY_WING_GRID, VALKYRIE_PLUME_GRID } from './codex-voxel-wing-grids.js';
 
 /** @typedef {import('./codex-voxel-pixel-plane.js').VoxelCtx} VoxelCtx */
 /** @typedef {import('./codex-voxel-pixel-plane.js').VoxelAcc} VoxelAcc */
 /** @typedef {import('./codex-voxel-pixel-plane.js').VoxelColors} VoxelColors */
-
-// ─── Pixel-art grids ────────────────────────────────────────────────────────
-
-const _VALKYRIE_PLUME_GRID = [
-    '......HHH',
-    '....HHHHB',
-    '...HHHBBB',
-    '..HHBBBSS',
-    '.HHBBBSS.',
-    'HHBBBSS..',
-    'HHBBBS...',
-    'HBBBS....',
-    'BBBS.....',
-    'BBS......',
-];
-
-const _ANGEL_PRIMARY_GRID = [
-    '......HHHHH.....',
-    '....HHHHHHHHB...',
-    '....HHHBBBBBBBBS',
-    '..HHHHBBBBBBBBBS',
-    'HHHHHBBBBBBBBBSS',
-    'HHHBBBBBBBBBBS..',
-    '.HHBBBBBBBBBBSS.',
-    '.HHBBBBBBBBBS...',
-    '..HBBBBBBBBBSS..',
-    '..HBBBBBBBBS....',
-    '...BBBBBBBBSS...',
-    '...BBBBBBBS.....',
-    '....BBBBBBSS....',
-    '....BBBBBS......',
-    '.....BBBSS......',
-    '......SSS.......',
-];
-
-const _ANGEL_COVERT_GRID = [
-    '....HHHHH...',
-    '..HHHHHHHHB.',
-    '.HHHHBBBBBBB',
-    'HHHHBBBBBBBS',
-    'HHBBBBBBBBSS',
-    '.HBBBBBBSS..',
-    '..BBBBSSS...',
-    '...SSSS.....',
-];
-
-const _DEMON_MEMBRANE_GRID = [
-    '.....BB........',
-    '....BBBBBB.....',
-    '....BRMMMMBBBB.',
-    '..BBRRMMMMMMMBB',
-    'BBRRMMMMMMMMMMR',
-    'BRMMMMMRMMMMMR.',
-    'RMMMMMRMMMMMD..',
-    '.MMMMDRMMMMD...',
-    '.MMMDD.RMMMD...',
-    '.MMDD..RMMDD...',
-    '..MD....RMD....',
-    '..D......D.....',
-];
-
-const _FAIRY_WING_GRID = [
-    '......OOOOO...',
-    '....OOWWWWWOO.',
-    '...OOWVVWWWEWO',
-    '..OOWWVWWWWBWO',
-    '.OOWWWVVVWWBBO',
-    'OOWWWWVWWVVBB.',
-    'OVVVWWVWWWWBO.',
-    'OOWWVVWWWWOO..',
-    '.OOWWVVWOO....',
-    '.OOWWVWWBBO...',
-    '..OOWVWWBBO...',
-    '..OOWWWBEO....',
-    '...OOBBBO.....',
-    '....OOOO......',
-];
 
 // ─── Wing builders ──────────────────────────────────────────────────────────
 
@@ -130,13 +54,17 @@ function _addValkyriePlumes(group, baseColor, sc, ctx) {
     const headH = ctx.headH ?? ctx.bodyScale?.headH ?? 1;
     const headY = (ctx.Y?.HEAD ?? 2.65) + 0.25 * headH;
     const claspColor = ctx.lighten(baseColor, 0.22);
+    // A hood shell or long side hair surrounds the head: mount the plumes outside it
+    let outset = 0.03;
+    if (ctx.wingFit?.hooded) outset = 0.15;
+    else if (ctx.wingFit?.longHair) outset = 0.13;
 
     for (const side of [-1, 1]) {
         const { anchor, mirrorX } = _wingOrientation(side);
         const plumePivot = new ctx.THREE.Group();
-        plumePivot.position.set(side * (0.50 * headW + 0.03), headY, 0.02);
+        plumePivot.position.set(side * (0.50 * headW + outset), headY, 0.02);
 
-        const plume = buildPixelPlane(_VALKYRIE_PLUME_GRID, palette, {
+        const plume = buildPixelPlane(VALKYRIE_PLUME_GRID, palette, {
             pixelSize: 0.052 * sc,
             thickness: 0.055 * sc,
             anchor,
@@ -191,7 +119,7 @@ function _populateAngelWing(pivot, spec, ctx) {
     ctx.boxes(pivot, highlight, crestSpecs);
 
     // Primary sculpted flight-feather pixel-plane (16x16 stepped tips)
-    const primary = buildPixelPlane(_ANGEL_PRIMARY_GRID, palette, {
+    const primary = buildPixelPlane(ANGEL_PRIMARY_GRID, palette, {
         pixelSize: 0.085 * sc,
         thickness: 0.075 * sc,
         anchor,
@@ -202,7 +130,7 @@ function _populateAngelWing(pivot, spec, ctx) {
 
     // Second overlapping upper covert feather layer (+0.055 forward of primary) at medium/high tiers
     if (tier !== 'minimum') {
-        const covert = buildPixelPlane(_ANGEL_COVERT_GRID, palette, {
+        const covert = buildPixelPlane(ANGEL_COVERT_GRID, palette, {
             pixelSize: 0.085 * sc * 0.82,
             thickness: 0.06 * sc,
             anchor,
@@ -216,11 +144,11 @@ function _populateAngelWing(pivot, spec, ctx) {
 /**
  * Populate one side of a demon/bat wing inside its pivot group.
  * @param {any} pivot
- * @param {{ side: number, baseColor: string, tier: string, sc: number }} spec
+ * @param {{ side: number, baseColor: string, tier: string, sc: number, grid?: string[] }} spec
  * @param {VoxelCtx} ctx
  */
 function _populateDemonWing(pivot, spec, ctx) {
-    const { side, baseColor, tier, sc } = spec;
+    const { side, baseColor, tier, sc, grid = DEMON_MEMBRANE_GRID } = spec;
     const boneHighlight = ctx.lighten(baseColor, 0.18);
     const boneDark = ctx.darken(baseColor, 0.22);
     const membrane = ctx.darken(baseColor, 0.10);
@@ -247,7 +175,7 @@ function _populateDemonWing(pivot, spec, ctx) {
         ));
     }
 
-    const membranePlane = buildPixelPlane(_DEMON_MEMBRANE_GRID, {
+    const membranePlane = buildPixelPlane(grid, {
         B: boneHighlight,
         R: boneDark,
         M: membrane,
@@ -281,7 +209,7 @@ function _populateFairyWing(pivot, spec, ctx) {
 
     _addShoulderBladeStrut(pivot, baseColor, side, sc, ctx);
 
-    const wingPlane = buildPixelPlane(_FAIRY_WING_GRID, palette, {
+    const wingPlane = buildPixelPlane(FAIRY_WING_GRID, palette, {
         pixelSize: 0.08 * sc,
         thickness: 0.045 * sc,
         anchor,
@@ -330,6 +258,23 @@ function _buildWingPair(group, cfg, ctx) {
 }
 
 /**
+ * Wing root depth behind the back: clears the torso (and its shell), a cape,
+ * the hood capelet and long hair so the wings never clip through them.
+ * @param {VoxelCtx} ctx
+ * @returns {number}
+ */
+function _wingBackZ(ctx) {
+    const bs = ctx.bodyScale ?? {};
+    const fit = ctx.wingFit ?? {};
+    let z = (bs.bz ?? 0.62) * 0.5 + 0.17;
+    if (bs.hasShell) z += 0.05;
+    if (fit.cape) z += 0.07;
+    if (fit.hooded) z += 0.05;
+    if (fit.longHair) z += 0.12;
+    return -z;
+}
+
+/**
  * Build and attach articulated voxel wings onto a character group.
  * Supports `valkyrie`, `demon`/`bat`, `fairy`/`energy`, and default `angel`/`feathered`.
  *
@@ -347,6 +292,7 @@ export function addVoxelWings(group, acc, colors, tier, ctx) {
     const style = (accObj?.style || '').toLowerCase();
     const pos = accObj?.position || 'upper_back';
     const chestY = ctx.Y?.CHEST ?? 1.4;
+    const backZ = _wingBackZ(ctx);
 
     if (style.includes('valkyrie') || pos === 'head_top') {
         _addValkyriePlumes(group, baseColor, sc, ctx);
@@ -354,14 +300,15 @@ export function addVoxelWings(group, acc, colors, tier, ctx) {
     }
 
     if (style.includes('demon') || style.includes('bat')) {
+        const grid = style.includes('bat') ? BAT_MEMBRANE_GRID : DEMON_MEMBRANE_GRID;
         return _buildWingPair(group, {
             x: 0.26,
             y: chestY + 0.38, // 1.78
-            z: -0.48,
+            z: backZ,
             // Negative Rx pitches upper wings backward; Ry sweeps tips behind arms/torso
             rotL: [-0.06, -0.40, -0.06],
             rotR: [-0.06, 0.40, 0.06],
-            populate: (pivot, side) => _populateDemonWing(pivot, { side, baseColor, tier, sc }, ctx),
+            populate: (pivot, side) => _populateDemonWing(pivot, { side, baseColor, tier, sc, grid }, ctx),
         }, ctx);
     }
 
@@ -369,7 +316,7 @@ export function addVoxelWings(group, acc, colors, tier, ctx) {
         return _buildWingPair(group, {
             x: 0.26,
             y: chestY + 0.36, // 1.76
-            z: -0.48,
+            z: backZ,
             rotL: [-0.05, -0.38, -0.04],
             rotR: [-0.05, 0.38, 0.04],
             populate: (pivot, side) => _populateFairyWing(pivot, { side, baseColor, tier, sc }, ctx),
@@ -380,7 +327,7 @@ export function addVoxelWings(group, acc, colors, tier, ctx) {
     return _buildWingPair(group, {
         x: 0.26,
         y: chestY + 0.42, // 1.82
-        z: -0.48,
+        z: backZ,
         rotL: [-0.06, -0.40, -0.06],
         rotR: [-0.06, 0.40, 0.06],
         populate: (pivot, side) => _populateAngelWing(pivot, { side, baseColor, tier, sc }, ctx),

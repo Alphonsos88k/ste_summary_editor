@@ -794,14 +794,14 @@ function _editedLabel(key) {
 const _VARIATION_DIRECTIVES = [
     'Creative variation: hero contrapposto pose, confident smirk, fade or messy hair, average height, normal shoulder_width, sleek beltless open_jacket streetwear + sneakers, dramatic rim lighting.',
     'Creative variation: dynamic action stride, fierce grin, mohawk or spiky hair, tall height, heroic shoulder_width, orc traits if open (tusks + green/red skin + battleaxe/axe) or armored champion with belt, dungeon or fire baseplate.',
-    'Creative variation: hovering floating pose, wink expression, curtain or long hair, narrow shoulder_width, beltless flowing robe/tunic with demon or angel wings + optional demon tail, cool arcane clouds diorama.',
+    'Creative variation: hovering floating pose, wink expression, curtain or long hair, narrow shoulder_width, beltless flowing robe/tunic + witch_hat or hood if magical, wings only if the character has them, cool arcane clouds diorama.',
     'Creative variation: relaxed showcase stance, cheerful expression, messy or curly hair, chubby or potbelly frame, wide shoulder_width, anthro lion traits if beastkin (lion ears + lion tail) or rugged coat + lantern, sunlit forest or autumn baseplate.',
     'Creative variation: agile action pose, determined expression, bangs hair, short height, narrow shoulder_width, casual beltless hoodie streetwear + sneakers + dagger or book, neon city or twilight mood.',
     'Creative variation: nimble hero stance, mischievous grin, spiky or messy hair, wide shoulder_width, anthro raccoon traits if beastkin (raccoon ears + ringed tail) or scarf + paws + staff/dagger, forest or lake diorama.',
     'Creative variation: relaxed curious stance, curious expression, curly or fade hair, average height, normal shoulder_width, plaid shirt + suspenders + signature book or glasses, castle or warm studio baseplate.',
     'Creative variation: bold action stride, fierce expression, long or curtain hair, giant or tall height, heroic shoulder_width, sculpted armor + shoulder_pad + belt + sword/shield + tusks if fierce, dramatic castle spotlight.',
-    'Creative variation: floating angelic poise, smirk expression, ponytail or braids hair, narrow shoulder_width, elf ears if open + beltless tunic or valkyrie plumes + fluffy tail + staff, ice or clouds diorama.',
-    'Creative variation: upright hero presence, stoic expression, braids or bun hair, wide shoulder_width, chubby belly + heavy coat + belt + hooves or boots + axe/lantern, eerie cave or autumn mood.',
+    'Creative variation: floating angelic poise, smirk expression, ponytail or braids hair, narrow shoulder_width, elf ears if open + beltless tunic + staff, sleepy or curious mood if it fits, ice or clouds diorama.',
+    'Creative variation: upright hero presence, stoic expression, braids or bun hair, wide shoulder_width, chubby or rotund belly + heavy coat + optional belt + hooves or boots + axe/lantern, eerie cave or autumn mood.',
     'Creative variation: whimsical tiny or chibi playful stance, wink expression, bun or bangs hair, narrow shoulder_width, beltless hoodie + bob tail + vivid accent trim + artisan gear, sunlit grove diorama.',
     'Creative variation: commanding showcase stance, bold grin, hooded cowl or mohawk hair, heroic shoulder_width, freely mix bold skin/hair/eye colors with hooves/boots + battleaxe + shield, dramatic or eerie backdrop.',
 ];
@@ -837,7 +837,8 @@ function _buildVoxelPrompt(notes, seed) {
     const base        = notes
         ? `Character context:\n${context}\n\nAdditional voxel notes:\n${notes}`
         : `Character context:\n${context}`;
-    return `${base}\n\n${directive}\nVariation seed: #${_voxelSeed} (${seed})`;
+    const precedence = 'The variation directive only fills traits the notes and character context leave open; never contradict the notes, never add wings the character does not have.';
+    return `${base}\n\n${directive}\n${precedence}\nVariation seed: #${_voxelSeed} (${seed})`;
 }
 
 function _applyEnrichedSpec(baseSpec, notes, seed) {

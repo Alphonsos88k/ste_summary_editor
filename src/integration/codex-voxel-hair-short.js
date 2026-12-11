@@ -1,6 +1,7 @@
 /**
  * @module codex-voxel-hair-short
- * Short hair style builders: short, messy, fade, bangs, mohawk and spiky.
+ * Short hair style builders: short, messy, bangs and spiky (mohawk and fade
+ * live in codex-voxel-hair-shaved.js).
  */
 
 import { addBoxes, addSpec, addSpecList, resolveNonCoplanar } from './codex-voxel-hair-kit.js';
@@ -107,41 +108,6 @@ export function addMessyHair(group, opts) {
 }
 
 /**
- * Fade / undercut / pompadour: tight skin-fade sides crowned by tall swept top volume (`y = 3.12..3.52`).
- * @param {VoxelGroup} group
- * @param {HairBuildOpts} opts
- */
-export function addFadeHair(group, opts) {
-    const { palette, rnd, tier } = opts;
-    const sweep = rnd() > 0.5 ? 1 : -1;
-    if (tier === 'minimum') {
-        addBoxes(group, opts, palette.midCol, [
-            [0.94, 0.10, 0.96, 0, 3.24, 0.01],
-        ]);
-        addBoxes(group, opts, palette.topCol, [
-            [0.82, 0.22, 0.92, 0, 3.38, 0.04],
-        ]);
-        addSpec(group, opts, palette.topCol, [0.78, 0.16, 0.26, 0, 3.36, 0.45, [-0.20, 0, 0]]);
-        return;
-    }
-
-    addBoxes(group, opts, palette.midCol, [
-        [0.94, 0.11, 0.98, 0, 3.24, 0.02],
-    ]);
-    addSpecList(group, opts, palette.midCol, [
-        [0.78, 0.16, 0.34, -0.02 * sweep, 3.33, -0.26, [-0.14, 0.08 * sweep, -0.06 * sweep]],
-        [0.16, 0.12, 0.72,  0.44 * sweep, 3.28,  0.04, [ 0.06, 0.08 * sweep, -0.16 * sweep]],
-    ]);
-    addSpecList(group, opts, palette.topCol, [
-        [0.84, 0.20, 0.38, 0.01 * sweep, 3.37, 0.02, [-0.18, 0.10 * sweep, -0.08 * sweep]],
-        [0.80, 0.22, 0.34, 0.03 * sweep, 3.39, 0.28, [-0.24, 0.12 * sweep, -0.08 * sweep]],
-        [0.74, 0.18, 0.24, 0.04 * sweep, 3.34, 0.48, [-0.28, 0.14 * sweep, -0.06 * sweep]],
-        [0.24, 0.09, 0.66, -0.22 * sweep, 3.46, 0.08, [-0.18, 0.10 * sweep, -0.06 * sweep]],
-        [0.24, 0.09, 0.68,  0.14 * sweep, 3.47, 0.12, [-0.20, 0.12 * sweep, -0.08 * sweep]],
-    ]);
-}
-
-/**
  * Bangs / curtain fringe: heavy parted bangs drooping cleanly to `y = 2.91` (`0` eye occlusion),
  * sleek cheek-framing temple strands, and medium back volume.
  * @param {VoxelGroup} group
@@ -189,39 +155,6 @@ export function addBangsHair(group, opts) {
         addSpec(group, opts, palette.midCol,  [0.21, h, 0.14, x, 2.62, -0.56, [-0.06, 0, (i - 2) * 0.02]]);
         addSpec(group, opts, palette.napeCol, [0.19, h * 0.86, 0.11, x, 2.56, -0.52, [-0.04, 0, 0]]);
     }
-}
-
-/**
- * Mohawk: bare shaved sides (`_addMohawkCrown`) plus tall dorsal crest ridge (`y = 3.18..3.58`).
- * @param {VoxelGroup} group
- * @param {HairBuildOpts} opts
- */
-export function addMohawkHair(group, opts) {
-    const { palette, rnd, tier } = opts;
-    if (tier === 'minimum') {
-        addBoxes(group, opts, palette.topCol, [
-            [0.21, 0.36, 1.04, 0, 3.40, -0.02],
-        ]);
-        addSpec(group, opts, palette.topCol, [0.19, 0.24, 0.22, 0, 3.36, 0.44, [0.22, 0, 0]]);
-        addSpec(group, opts, palette.napeCol, [0.18, 0.32, 0.18, 0, 2.96, -0.54, [-0.26, 0, 0]]);
-        return;
-    }
-
-    const jz = (rnd() - 0.5) * 0.05;
-    addBoxes(group, opts, palette.midCol, [
-        [0.22, 0.12, 0.99, 0, 3.24, -0.015],
-    ]);
-    addSpecList(group, opts, palette.topCol, [
-        [0.18, 0.30, 0.22, 0, 3.34,  0.41, [ 0.26, 0,  jz * 0.5]],
-        [0.20, 0.35, 0.23, 0, 3.41,  0.19, [ 0.10, 0, -jz]],
-        [0.21, 0.37, 0.24, 0, 3.42, -0.04, [-0.04, 0,  jz]],
-        [0.20, 0.34, 0.23, 0, 3.38, -0.27, [-0.18, 0, -jz]],
-    ]);
-    addSpecList(group, opts, palette.midCol, [
-        [0.19, 0.30, 0.21, 0, 3.22, -0.49, [-0.48, 0, 0]],
-        [0.17, 0.28, 0.18, 0, 2.92, -0.56, [-0.62, 0, 0]],
-    ]);
-    addSpec(group, opts, palette.napeCol, [0.15, 0.26, 0.16, 0, 2.61, -0.56, [-0.68, 0, 0]]);
 }
 
 /**

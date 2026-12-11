@@ -4,6 +4,8 @@
  * poses plus wing flap; applyCharacterPose() runs every frame.
  */
 
+import { rig } from './codex-voxel-runtime.js';
+
 /** @typedef {import('./codex-voxel-outfit-kit.js').CharacterLimbs} CharacterLimbs */
 
 // ─── Character poses & idle motion ────────────────────────────────────────
@@ -114,5 +116,17 @@ export function applyCharacterPose(charGroup, limbs, spec, t, baseY) {
     } else {
         _poseHero(charGroup, l, time, y0);
     }
+    _applyArmSplay(l);
     _applyWingPose(l, pose, time);
+}
+
+/**
+ * Swing both arms outward by the body's splay so they clear a wide belly.
+ * @param {CharacterLimbs} limbs
+ */
+function _applyArmSplay(limbs) {
+    const splay = rig.armSplay ?? 0;
+    if (!splay) return;
+    if (limbs.armL) limbs.armL.rotation.z -= splay;
+    if (limbs.armR) limbs.armR.rotation.z += splay;
 }

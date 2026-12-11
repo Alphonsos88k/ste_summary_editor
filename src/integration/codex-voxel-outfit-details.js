@@ -34,6 +34,20 @@ function _resolveGloveColor(spec, outfit, ctx) {
 }
 
 /**
+ * Hide the bare base hand mesh on an arm so sculpted high-tier gloves cover
+ * it completely across all builds without skin peeking beneath the cuff/palm.
+ * @param {any} arm
+ */
+function _hideBaseHand(arm) {
+    for (const child of arm?.children ?? []) {
+        const p = child?.geometry?.parameters;
+        if (p && Math.abs(p.height - 0.31) < 1e-6 && Math.abs(child.position.y + 1.05) < 1e-6) {
+            child.visible = false;
+        }
+    }
+}
+
+/**
  * Add high-tier 3D sculpted cuffed gloves (or clawed paws for pawed species/monsters).
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} spec
@@ -45,7 +59,7 @@ export function addSculptedGloves(limbs, spec, scale, ctx) {
     const outfit = (c.outfit_style ?? spec?.outfit_style ?? '').toLowerCase();
     const shoesStyle = (c.shoes_style ?? spec?.shoes_style ?? '').toLowerCase();
     const species = String(spec?.species ?? c.species ?? '').toLowerCase();
-    const hasPaws = shoesStyle === 'paws' || shoesStyle.includes('paw');
+    const hasPaws = shoesStyle === 'paws' || shoesStyle.includes('paw') || shoesStyle.includes('claw');
     const isPawSpecies = species === 'lion' || species === 'raccoon';
 
     if (spec?.template === 'monster') return;
@@ -68,12 +82,13 @@ export function addSculptedGloves(limbs, spec, scale, ctx) {
 
     for (const { arm, side } of armSpecs) {
         if (!arm) continue;
+        _hideBaseHand(arm);
         // Two-step cuffed wrist ridge sitting above the hand
         arm.add(ctx.box(armW + 0.09, 0.105, armW + 0.09, gloveCol, 0, -0.855, 0));
         arm.add(ctx.box(armW + 0.115, 0.055, armW + 0.115, cuffRimCol, 0, -0.798, 0));
 
         const handGroup = new ctx.THREE.Group();
-        handGroup.position.set(side * 0.06 * armRatio, -1.05, 0.03);
+        handGroup.position.set(side * 0.06, -1.05, 0.03);
         handGroup.rotation.set(0.05, -side * 0.07, -side * 0.05);
 
         handGroup.add(ctx.box(palmW, 0.24, palmW, gloveCol, 0, 0.025, 0));

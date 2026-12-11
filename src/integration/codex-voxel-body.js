@@ -27,16 +27,20 @@ export function addTierSleevesAndCollar(g, c, outfitStyle, bodyScale) {
 // Head — 1/5 hair band painted around all faces, hair-colour top face,
 // painted pixel face on the front (+z). Voxel hair attaches onto this base.
 function _addHead(g, c, template, bodyScale, expression) {
-    const bald    = (c.hair_style ?? 'short') === 'bald' || Boolean(c.bandit_mask);
+    const hairStyle = (c.hair_style ?? 'short').toLowerCase();
+    const bald      = hairStyle === 'bald' || hairStyle === 'mohawk' || Boolean(c.bandit_mask);
     const hairCol = hairColor(c);
     const bands   = bald ? null : [{ from: 0, to: 0.2, color: hairCol }];
     const sideTex = skinTexture(c.skin, bands, 'head');
     const topTex  = bald ? sideTex : skinTexture(hairCol, null, 'headtop');
     const side    = () => toonMat({ map: sideTex });
-    const front   = toonMat({ map: faceTexture(c, template, expression) });
+    // Eyes/teeth glow faintly (emissive mask) so the spec eye colour reads
+    // true under tinted stage lights instead of shifting toward magenta
+    const face    = faceTexture(c, template, expression);
+    const front   = toonMat({ map: face.map, emissiveMap: face.glow, emissive: 0xffffff, emissiveIntensity: 0.42 });
     // BoxGeometry material order: +x, -x, +y (top), -y, +z (front), -z
     const mesh = new THREE.Mesh(
-        smoothBevelBoxGeo(bodyScale.headW, bodyScale.headH, 1),
+        smoothBevelBoxGeo(bodyScale.headW, bodyScale.headH, 1, 0.93),
         [side(), side(), toonMat({ map: topTex }), side(), front, side()],
     );
     mesh.castShadow    = true;
@@ -48,36 +52,30 @@ function _addHead(g, c, template, bodyScale, expression) {
 function _addTorsoTaperSides(g, shirtBodyTex, bz, shoulderW, waistW) {
     const diff = (shoulderW - waistW) * 0.5;
     if (diff <= 0.01) return;
-    // 3 overlapping side-lat steps (slightly recessed in Z to eliminate Z-fighting and horizontal chest seams)
-    const steps = [
-        { y: 1.75, h: 0.50, outW: shoulderW * 0.5,           d: bz * 0.96 },
-        { y: 1.48, h: 0.48, outW: waistW * 0.5 + diff * 0.6, d: bz * 0.94 },
-        { y: 1.22, h: 0.44, outW: waistW * 0.5 + diff * 0.25, d: bz * 0.92 },
-    ];
     const innerAnchor = waistW * 0.28;
-    for (const st of steps) {
-        const spanW = Math.max(0.08, st.outW - innerAnchor);
-        const cx = innerAnchor + spanW * 0.5;
-        for (const side of [-1, 1]) {
-            g.add(texBox(spanW, st.h, st.d, shirtBodyTex, side * cx, st.y, 0));
-        }
+    const outW = waistW * 0.5 + diff * 0.48;
+    const spanW = Math.max(0.08, outW - innerAnchor);
+    const cx = innerAnchor + spanW * 0.5;
+    const tilt = Math.min(0.28, diff / 0.96);
+    for (const side of [-1, 1]) {
+        const wedge = texBox(spanW, 0.96, bz * 0.95, shirtBodyTex, side * cx, 1.48, 0);
+        g.add(rotBox(wedge, [0, 0, -side * tilt]));
     }
 }
 
 function _addLowerHipFlare(g, shirtBodyTex, bz, shoulderW, waistW) {
     const diff = (waistW - shoulderW) * 0.5;
     if (diff <= 0.01) return;
-    const steps = [
-        { y: 1.04, h: 0.48, outW: waistW * 0.5,             d: bz * 0.96 },
-        { y: 1.32, h: 0.44, outW: shoulderW * 0.5 + diff * 0.55, d: bz * 0.94 },
-    ];
     const innerAnchor = shoulderW * 0.28;
-    for (const st of steps) {
-        const spanW = Math.max(0.08, st.outW - innerAnchor);
-        const cx = innerAnchor + spanW * 0.5;
-        for (const side of [-1, 1]) {
-            g.add(texBox(spanW, st.h, st.d, shirtBodyTex, side * cx, st.y, 0));
-        }
+    const hipSpan = Math.max(0.08, waistW * 0.5 - innerAnchor);
+    const hipCx = innerAnchor + hipSpan * 0.5;
+    const midSpan = Math.max(0.08, shoulderW * 0.5 + diff * 0.5 - innerAnchor);
+    const midCx = innerAnchor + midSpan * 0.5;
+    const tilt = Math.min(0.24, diff / 0.48);
+    for (const side of [-1, 1]) {
+        g.add(texBox(hipSpan, 0.44, bz * 0.95, shirtBodyTex, side * hipCx, 1.02, 0));
+        const slope = texBox(midSpan, 0.48, bz * 0.93, shirtBodyTex, side * midCx, 1.44, 0);
+        g.add(rotBox(slope, [0, 0, side * tilt]));
     }
 }
 
@@ -87,6 +85,24 @@ function _addShoulderCaps(g, c, bz, shoulderW) {
         const cap = noShadowBox(0.20, 0.22, bz * 0.86, capCol, side * (shoulderW * 0.5 - 0.07), 1.88, 0);
         g.add(rotBox(cap, [0, 0, -side * 0.14]));
     }
+}
+
+// Muscular: two pec blocks pushing the shirt forward (broad chest over a
+// narrow waist = V taper); the gap between them shades as a centre line
+function _addChestRelief(g, shirtBodyTex, bz, shoulderW) {
+    const pecW = shoulderW * 0.37;
+    for (const side of [-1, 1]) {
+        g.add(texBox(pecW, 0.36, 0.1, { map: shirtBodyTex, ao: 0.86 }, side * (pecW * 0.5 + 0.015), 1.70, bz * 0.5 + 0.03));
+    }
+}
+
+// Arms swing out just enough to clear wide hips (the belly dome itself wraps
+// around in front of the arms, so it never forces a splay)
+function _armSplay(bodyScale, armX, armW) {
+    const hipHalf = bodyScale.bx * (bodyScale.waistScale ?? 1) * 0.5;
+    const innerEdge = armX - armW * 0.5;
+    const need = Math.max(0, (hipHalf + 0.035 - innerEdge) / 0.98);
+    return Math.min(0.3, Math.asin(Math.min(1, need)));
 }
 
 function _addTorso(g, c, bodyScale, opts) {
@@ -110,6 +126,9 @@ function _addTorso(g, c, bodyScale, opts) {
 
     if ((buildKey === 'muscular' || shoulderScale >= 1.12) && !/armor|knight/.test(outfitSty)) {
         _addShoulderCaps(g, c, bz, shoulderW);
+    }
+    if (buildKey === 'muscular' && !bodyScale.hasShell && !/armor|knight/.test(outfitSty)) {
+        _addChestRelief(g, shirtBodyTex, bz, shoulderW);
     }
     if (bellyDepth > 0 && !/armor|knight/.test(outfitSty)) {
         addBellyDome(g, c, bodyScale, shirtBodyTex, outfitSty);
@@ -145,6 +164,7 @@ export function addBaseBody(g, c, bodyScale, opts) {
     const armX      = (bx * shoulderScale) * 0.5 + armW * 0.5 + 0.02;
     const handTex   = skinTexture(lighten(c.skin, 0.08), null, 'hand');
     const handW     = armW * 0.92;
+    rig.armSplay    = _armSplay(bodyScale, armX, armW);
 
     const armL = new THREE.Group();
     armL.position.set(-armX, shoulderY, 0);

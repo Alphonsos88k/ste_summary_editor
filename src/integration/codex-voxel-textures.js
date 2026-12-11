@@ -58,9 +58,53 @@ export function edgeTex() {
     return tex;
 }
 
+// Soft radial falloff (white centre → transparent edge) for emissive halos
+export function radialGlowTex() {
+    const key = '__radial_glow__';
+    if (texCache.has(key)) return texCache.get(key);
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 64;
+    const ctx = cv.getContext('2d');
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0,    'rgba(255,255,255,0.9)');
+    g.addColorStop(0.25, 'rgba(255,255,255,0.45)');
+    g.addColorStop(0.6,  'rgba(255,255,255,0.12)');
+    g.addColorStop(1,    'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    texCache.set(key, tex);
+    return tex;
+}
+
+// Vertical studio-backdrop gradient (top → horizon → floor) for scene.background
+export function backdropGradientTex(top, mid, bottom) {
+    const key = `__bg__|${top}|${mid}|${bottom}`;
+    if (texCache.has(key)) return texCache.get(key);
+    const cv = document.createElement('canvas');
+    cv.width = 4;
+    cv.height = 256;
+    const ctx = cv.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0,    top);
+    g.addColorStop(0.58, mid);
+    g.addColorStop(1,    bottom);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 4, 256);
+    const tex = new THREE.CanvasTexture(cv);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    texCache.set(key, tex);
+    return tex;
+}
+
 // Free every cached canvas texture and the shared toon gradient
 export function disposeTextureCaches() {
-    for (const tex of texCache.values()) tex.dispose?.();
+    for (const entry of texCache.values()) {
+        // Entries are textures or { map, glow } texture pairs (face)
+        if (entry?.isTexture) entry.dispose();
+        else Object.values(entry ?? {}).forEach(t => t?.dispose?.());
+    }
     texCache.clear();
     _toonGrad?.dispose?.();
     _toonGrad = null;
@@ -121,9 +165,8 @@ export function skinTexture(base, bands, seedKey, noiseOpts) {
     return tex;
 }
 
-// Clothing-only shading: large 6px blocks, ~2% tone, sparse — reads as soft
-// fabric shading, never as grain
-export const CLOTH_NOISE = { patch: 6, amp: 0.02, coverage: 0.14 };
+// Flat clean cloth base (patterns like plaid/stripes/checker still paint crisp pixels)
+export const CLOTH_NOISE = { patch: 8, amp: 0, coverage: 0 };
 
 // Shirt texture: noise + painted collar/hem bands + optional plaid/stripes/
 // checker pattern — patterns are pixels now, so they work at EVERY tier and

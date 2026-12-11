@@ -134,62 +134,33 @@ function _addGoatee(group, opts) {
 }
 
 /**
- * High-tier stepped warm-toned voxel relief tufts along lower beard jaw and chin contours.
- * Cubes stay `0.08..0.11`, `x` strictly in `[-0.52, +0.52]`, and `y >= 1.82` with zero coplanar faces.
+ * High-tier clean symmetrical chin & jaw lock accents (no micro-confetti scatter).
  * @param {VoxelGroup} group
  * @param {HairBuildOpts} opts
  * @param {boolean} full
  */
-function _addBeardMicroVoxelRelief(group, opts, full) {
-    const { palette, rnd, planes, ctx } = opts;
+function _addBeardAccents(group, opts, full) {
+    const { palette, planes, ctx } = opts;
     const warmSoft = ctx.lighten(palette.base, 0.05);
-    const warmMid = palette.midCol;
-    const warmShade = ctx.darken(palette.base, 0.06);
-    const deepShade = palette.napeCol;
-    /** @type {Array<[number, number, number, 'soft'|'mid'|'shade'|'deep']>} */
-    const beardAnchors = [
-        [-0.23, 2.11, 0.48, 'deep'],  [-0.10, 2.06, 0.50, 'deep'],  [0.01, 2.04, 0.51, 'shade'],
-        [ 0.12, 2.07, 0.50, 'deep'],  [ 0.23, 2.12, 0.48, 'deep'],
-        [-0.36, 2.18, 0.47, 'shade'], [-0.17, 2.14, 0.51, 'mid'],   [0.02, 2.12, 0.52, 'soft'],
-        [ 0.18, 2.15, 0.51, 'mid'],   [ 0.36, 2.19, 0.47, 'shade'],
-        [-0.43, 2.24, 0.41, 'mid'],   [ 0.43, 2.24, 0.41, 'mid'],
+    const chinY = full ? 1.98 : 2.13;
+    const specs = [
+        [0.16, 0.11, 0.07, -0.24, 2.21, 0.505],
+        [0.16, 0.11, 0.07,  0.24, 2.21, 0.505],
+        [0.20, 0.11, 0.08,  0.00, chinY, 0.512],
     ];
-    /** @type {Array<[number, number, number, 'soft'|'mid'|'shade'|'deep']>} */
-    const fullAnchors = [
-        [-0.39, 2.18, 0.47, 'shade'], [-0.26, 2.10, 0.51, 'mid'],   [-0.08, 2.07, 0.52, 'soft'],
-        [ 0.10, 2.07, 0.52, 'mid'],   [ 0.27, 2.11, 0.50, 'mid'],   [ 0.39, 2.19, 0.47, 'shade'],
-        [-0.24, 1.98, 0.48, 'shade'], [-0.11, 1.91, 0.50, 'deep'],  [ 0.02, 1.88, 0.51, 'deep'],
-        [ 0.13, 1.92, 0.50, 'deep'],  [ 0.24, 1.99, 0.48, 'shade'],
-        [-0.43, 2.23, 0.42, 'mid'],   [ 0.43, 2.23, 0.42, 'mid'],
-    ];
-    const anchors = full ? fullAnchors : beardAnchors;
-    for (let i = 0; i < anchors.length; i++) {
-        const [ax, ay, az, tone] = anchors[i];
-        const w = 0.080 + rnd() * 0.030;
-        const h = 0.080 + rnd() * 0.030;
-        const d = 0.080 + rnd() * 0.030;
-        const rawX = ax + (rnd() - 0.5) * 0.018 + i * 0.0004;
-        const maxHalf = 0.515 - w * 0.5;
-        const x = Math.max(-maxHalf, Math.min(maxHalf, rawX));
-        const y = Math.max(1.825 + h * 0.5, ay + (rnd() - 0.5) * 0.014 + i * 0.0004);
-        const z = az + (rnd() - 0.5) * 0.014 + i * 0.0004;
-        const dx = x >= 0 ? -0.0022 : 0.0022;
-        const safe = resolveNonCoplanar([w, h, d, x, y, z], planes, { dx, dy: 0.0022, dz: 0.0022 });
-        let col = deepShade;
-        if (tone === 'soft') col = warmSoft;
-        else if (tone === 'mid') col = warmMid;
-        else if (tone === 'shade') col = warmShade;
-        addSpec(group, opts, col, safe);
-    }
+    specs.forEach((spec, idx) => {
+        const safe = resolveNonCoplanar(/** @type {VoxelBoxSpec} */ (spec), planes, { dx: 1, dy: 1, dz: 1 });
+        addSpec(group, opts, idx === 2 ? warmSoft : palette.topCol, safe);
+    });
 }
 
 /**
- * Beard: mustache, wrapping cheek sidebars, stepped jawline, and chin block.
+ * Beard: mustache, wrapping cheek sidebars, clean low-poly jawline, and chin block.
  * @param {VoxelGroup} group
  * @param {HairBuildOpts} opts
  */
 function _addBeard(group, opts) {
-    const { palette, rnd, tier } = opts;
+    const { palette, tier } = opts;
     _addMustache(group, opts, false);
     if (tier === 'minimum') {
         addBoxes(group, opts, palette.midCol, [
@@ -203,33 +174,19 @@ function _addBeard(group, opts) {
         return;
     }
 
-    /** @type {VoxelBoxSpec[]} */
-    const midSpecs = [
-        [0.32, 0.13, 0.12,  0,    2.17, 0.505],
+    addBoxes(group, opts, palette.midCol, [
+        [0.72, 0.16, 0.12,  0,    2.22, 0.495],
+        [0.34, 0.14, 0.12,  0,    2.17, 0.508],
         [0.10, 0.26, 0.24, -0.48, 2.32, 0.32],
         [0.10, 0.26, 0.24,  0.48, 2.32, 0.32],
-    ];
-    for (let i = 0; i < 5; i++) {
-        const even = i % 2 === 0;
-        const minY = 2.162 + i * 0.0021;
-        const maxY = 2.305 + i * 0.0031 + Math.floor(rnd() * 4) * 0.0005;
-        midSpecs.push([
-            0.18 + rnd() * 0.05,
-            maxY - minY,
-            even ? 0.10 : 0.115,
-            -0.34 + i * 0.17,
-            (minY + maxY) * 0.5,
-            even ? 0.485 : 0.495,
-        ]);
-    }
-    addBoxes(group, opts, palette.midCol, midSpecs);
+    ]);
     addBoxes(group, opts, palette.napeCol, [
         [0.48,  0.14, 0.20,  0,     2.12, 0.42],
         [0.088, 0.18, 0.16, -0.482, 2.48, 0.34],
         [0.088, 0.18, 0.16,  0.482, 2.48, 0.34],
     ]);
     if (tier === 'high') {
-        _addBeardMicroVoxelRelief(group, opts, false);
+        _addBeardAccents(group, opts, false);
     }
 }
 
@@ -239,7 +196,7 @@ function _addBeard(group, opts) {
  * @param {HairBuildOpts} opts
  */
 function _addFullBeard(group, opts) {
-    const { palette, rnd, tier } = opts;
+    const { palette, tier } = opts;
     _addMustache(group, opts, true);
     if (tier === 'minimum') {
         addBoxes(group, opts, palette.midCol, [
@@ -254,34 +211,20 @@ function _addFullBeard(group, opts) {
         return;
     }
 
-    /** @type {VoxelBoxSpec[]} */
-    const midSpecs = [
+    addBoxes(group, opts, palette.midCol, [
         [0.78, 0.22, 0.16,  0,    2.22,  0.49],
         [0.52, 0.23, 0.14,  0,    2.045, 0.45],
         [0.12, 0.34, 0.30, -0.49, 2.38,  0.29],
         [0.12, 0.34, 0.30,  0.49, 2.38,  0.29],
-        [0.17, 0.21, 0.15, -0.38, 2.245, 0.462],
-        [0.17, 0.21, 0.15,  0.38, 2.245, 0.462],
-    ];
-    addBoxes(group, opts, palette.midCol, midSpecs);
+        [0.18, 0.21, 0.15, -0.38, 2.245, 0.462],
+        [0.18, 0.21, 0.15,  0.38, 2.245, 0.462],
+    ]);
     addBoxes(group, opts, palette.napeCol, [
         [0.62, 0.18, 0.14, 0, 2.10, 0.415],
         [0.30, 0.16, 0.13, 0, 1.90, 0.47],
     ]);
-    for (let i = 0; i < 4; i++) {
-        const even = i % 2 === 0;
-        const tuft = resolveNonCoplanar([
-            0.172,
-            0.12 + rnd() * 0.04,
-            even ? 0.088 : 0.096,
-            -0.27 + i * 0.18,
-            2.16 + i * 0.005,
-            even ? 0.532 : 0.54,
-        ], opts.planes, { dx: 1, dy: 1, dz: 1 });
-        addSpec(group, opts, palette.midCol, tuft);
-    }
     if (tier === 'high') {
-        _addBeardMicroVoxelRelief(group, opts, true);
+        _addBeardAccents(group, opts, true);
     }
 }
 

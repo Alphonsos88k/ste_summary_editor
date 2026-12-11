@@ -91,51 +91,43 @@ export function addCurlyHair(group, opts, wavy) {
     const sy = wavy ? 0.90 : 1;
     /** @type {[number, number, number][]} */
     const crownAnchors = [
-        [-0.34, 3.32,  0.30], [-0.11, 3.38,  0.32], [0.12, 3.38,  0.31], [0.34, 3.32,  0.29],
-        [-0.36, 3.35,  0.05], [-0.12, 3.44,  0.08], [0.12, 3.44,  0.07], [0.36, 3.35,  0.04],
-        [-0.34, 3.34, -0.20], [-0.11, 3.42, -0.18], [0.12, 3.42, -0.19], [0.34, 3.34, -0.21],
-        [-0.24, 3.30, -0.38], [ 0.00, 3.35, -0.39], [0.24, 3.30, -0.38],
+        [-0.30, 3.35,  0.22], [0.00, 3.41,  0.24], [0.30, 3.35,  0.22],
+        [-0.28, 3.36, -0.18], [0.00, 3.40, -0.16], [0.28, 3.36, -0.18],
     ];
     /** @type {[number, number, number][]} */
     const midAnchors = [
-        [-0.36, 3.07,  0.49], [-0.18, 3.09,  0.51], [0.00, 3.10, 0.52], [0.18, 3.09, 0.51], [0.36, 3.07, 0.49],
-        [-0.53, 3.05,  0.30], [-0.54, 3.08,  0.02], [-0.53, 3.03, -0.26],
-        [ 0.53, 3.05,  0.30], [ 0.54, 3.08,  0.02], [ 0.53, 3.03, -0.26],
-        [-0.32, 3.02, -0.53], [-0.10, 3.04, -0.54], [ 0.11, 3.04, -0.54], [ 0.32, 3.02, -0.53],
+        [-0.28, 3.09,  0.50], [0.28, 3.09,  0.50],
+        [-0.54, 3.05,  0.04], [0.54, 3.05,  0.04],
+        [-0.26, 3.02, -0.54], [0.26, 3.02, -0.54],
     ];
     /** @type {[number, number, number][]} */
     const napeAnchors = [
-        [-0.535, 2.79,  0.28], [-0.535, 2.80, -0.26],
-        [ 0.535, 2.79,  0.28], [ 0.535, 2.80, -0.26],
-        [-0.28,  2.73, -0.53], [ 0.00,  2.71, -0.54], [0.28, 2.73, -0.53],
+        [-0.28, 2.74, -0.54], [0.00, 2.72, -0.55], [0.28, 2.74, -0.54],
     ];
     if (wavy) {
-        napeAnchors.push([-0.34, 2.48, -0.54], [0.00, 2.45, -0.55], [0.34, 2.48, -0.54]);
+        napeAnchors.push([0.00, 2.47, -0.55]);
     }
-    _scatterCurls(group, opts, palette.topCol, crownAnchors, { min: 0.17, span: 0.05, sx, sy, rotAmt });
-    _scatterCurls(group, opts, palette.midCol, midAnchors, { min: 0.16, span: 0.05, sx, sy, rotAmt });
-    _scatterCurls(group, opts, palette.napeCol, napeAnchors, { min: 0.16, span: 0.04, sx, sy, rotAmt });
+    _scatterCurls(group, opts, palette.topCol, crownAnchors, { min: 0.24, span: 0.05, sx, sy, rotAmt });
+    _scatterCurls(group, opts, palette.midCol, midAnchors, { min: 0.24, span: 0.05, sx, sy, rotAmt });
+    _scatterCurls(group, opts, palette.napeCol, napeAnchors, { min: 0.24, span: 0.04, sx, sy, rotAmt });
 }
 
 /**
- * Render one horizontal tier of the long back hair cascade (7-strand wide waterfall).
+ * Clean wide stepped back cascade panels for long/flowing hair + vertical lock
+ * accents on high tier.
  * @param {VoxelGroup} group
  * @param {HairBuildOpts} opts
- * @param {{ y:number, h:number, z:number, rx:number, taper:number, w:number, d:number, spread?:number }} tierCfg
+ * @param {{ y:number, h:number, z:number, rx:number, w:number, d:number }} tierCfg
  */
 function _addLongBackTier(group, opts, tierCfg) {
-    const { palette, rnd } = opts;
-    const { y, h, z, rx, taper, w, d, spread = 0.175 } = tierCfg;
-    for (let i = 0; i < 7; i++) {
-        const x = (i - 3) * spread;
-        const centerDrop = (3 - Math.abs(i - 3)) * taper;
-        const strandH = h + centerDrop + Math.floor(rnd() * 4) * 0.008;
-        const strandY = y - centerDrop * 0.38 + (i % 2) * 0.008;
-        const rz = (i - 3) * 0.024;
-        const zMid = z - (i % 2) * 0.014;
-        const zNape = z + 0.055 - (i % 2) * 0.012;
-        addSpec(group, opts, palette.midCol, [w, strandH, d, x, strandY, zMid, [rx, 0, rz]]);
-        addSpec(group, opts, palette.napeCol, [w - 0.024, strandH * 0.84, d * 0.72, x, strandY - 0.012, zNape, [rx, 0, rz]]);
+    const { palette, tier } = opts;
+    const { y, h, z, rx, w, d } = tierCfg;
+    addSpec(group, opts, palette.midCol,  [w,        h,        d,        0, y,         z,        [rx, 0, 0]]);
+    addSpec(group, opts, palette.napeCol, [w * 0.94, h * 0.88, d * 0.78, 0, y - 0.015, z + 0.04, [rx, 0, 0]]);
+    if (tier === 'high') {
+        for (const x of [-0.34, 0, 0.34]) {
+            addSpec(group, opts, palette.napeCol, [0.16, h * 0.82, 0.06, x, y - 0.01, z - d * 0.45, [rx, 0, 0]]);
+        }
     }
 }
 
@@ -162,8 +154,8 @@ function _addMinimumLongHair(group, opts, flowing) {
     ];
     for (const s of [-1, 1]) {
         midSpecs.push(
-            [0.14, 0.76, 0.16, s * 0.54, 2.52,  0.26],
-            [0.13, 0.54, 0.12, s * 0.44, 1.87,  0.51],
+            [0.14, 0.76, 0.24, s * 0.54, 2.52,  0.28],
+            [0.13, 0.62, 0.16, s * 0.46, 1.96,  0.45],
             [0.16, 0.88, 0.15, s * 0.64, 2.15, -0.56]
         );
     }
@@ -185,8 +177,7 @@ export function addLongHair(group, opts, flowing) {
     }
     const { palette } = opts;
     const rxBoost = flowing ? 0.03 : 0;
-    const taper = flowing ? 0.042 : 0.028;
-    const spread = flowing ? 0.185 : 0.172;
+    const backW = flowing ? 1.24 : 1.14;
     addSpecList(group, opts, palette.midCol, [
         [0.24, 0.14, 0.13, -0.28, 3.03,  0.49, [0.06,  0.10,  0.16]],
         [0.24, 0.14, 0.13,  0.28, 3.03,  0.49, [0.06, -0.10, -0.16]],
@@ -197,17 +188,16 @@ export function addLongHair(group, opts, flowing) {
         const sideFlare = flowing ? -s * 0.07 : -s * 0.035;
         const wingFlare = flowing ? -s * 0.12 : -s * 0.08;
         addSpec(group, opts, palette.midCol,  [0.155, 0.48, 0.18, s * 0.545, 2.68,  0.22, [0.04, 0, sideFlare]]);
-        addSpec(group, opts, palette.midCol,  [0.15,  0.34, 0.17, s * 0.555, 2.30,  0.29, [0.06, 0, sideFlare]]);
-        addSpec(group, opts, palette.midCol,  [0.14,  0.34, 0.12, s * 0.45,  1.99,  0.515, [0.04, 0, sideFlare]]);
-        addSpec(group, opts, palette.napeCol, [0.125, 0.30, 0.115, s * 0.44, 1.71,  0.515, [0.04, 0, sideFlare * 0.6]]);
+        addSpec(group, opts, palette.midCol,  [0.15,  0.38, 0.22, s * 0.52,  2.30,  0.34, [0.10, 0, sideFlare]]);
+        addSpec(group, opts, palette.midCol,  [0.14,  0.38, 0.15, s * 0.46,  2.02,  0.47, [0.05, 0, sideFlare]]);
+        addSpec(group, opts, palette.napeCol, [0.125, 0.32, 0.13, s * 0.44,  1.72,  0.485, [0.04, 0, sideFlare * 0.6]]);
         addSpec(group, opts, palette.midCol,  [0.17,  0.56, 0.15, s * 0.63,  2.38, -0.56,  [0.05, 0, wingFlare]]);
         addSpec(group, opts, palette.napeCol, [0.18,  0.58, 0.15, s * 0.69,  1.84, -0.59,  [0.06, 0, wingFlare]]);
         addSpec(group, opts, palette.napeCol, [0.12,  0.34, 0.14, s * 0.515, 2.32,  0.04, [0.03, 0, 0]]);
     }
-    _addLongBackTier(group, opts, { y: 2.74, h: 0.54, z: -0.585, rx: 0.06 + rxBoost, taper: 0.015, w: 0.212, d: 0.142, spread });
-    _addLongBackTier(group, opts, { y: 2.24, h: 0.56, z: -0.635, rx: 0.09 + rxBoost, taper: 0.022, w: 0.216, d: 0.140, spread: spread + 0.008 });
-    _addLongBackTier(group, opts, { y: 1.74, h: 0.54, z: -0.695, rx: 0.11 + rxBoost, taper: 0.030, w: 0.214, d: 0.136, spread: spread + 0.014 });
-    _addLongBackTier(group, opts, { y: 1.40, h: 0.36, z: -0.755, rx: 0.14 + rxBoost, taper,        w: 0.204, d: 0.130, spread });
+    _addLongBackTier(group, opts, { y: 2.66, h: 0.68, z: -0.59, rx: 0.06 + rxBoost, w: backW,        d: 0.16 });
+    _addLongBackTier(group, opts, { y: 2.02, h: 0.68, z: -0.66, rx: 0.10 + rxBoost, w: backW + 0.04, d: 0.15 });
+    _addLongBackTier(group, opts, { y: 1.46, h: 0.52, z: -0.74, rx: 0.14 + rxBoost, w: backW - 0.02, d: 0.14 });
 }
 
 /**

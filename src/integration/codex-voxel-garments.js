@@ -116,10 +116,6 @@ export function addOpenJacket(group, limbs, spec, scale, ctx) {
     if (hasBelly) {
         _addShearlingCollar(group, scale, shearling, ctx);
     }
-    if (!hasBeltAccessory(spec)) {
-        const hemTrimCol = ctx.lighten(c.shirt || '#35b3cc', 0.1);
-        group.add(ctx.box(waistBx * 0.56, 0.065, 0.045, hemTrimCol, 0, 0.79, bellyFrontZ + 0.028));
-    }
 }
 
 /**
@@ -267,6 +263,7 @@ export function addArmorOutfit(group, limbs, spec, scale, ctx) {
  * @param {VoxelCtx} ctx
  */
 export function addHoodieOrTunic(group, limbs, spec, scale, isHoodie, ctx) {
+    const tier = spec?.tier ?? 'high';
     const colors = spec?.colors ?? {};
     const { bx, bz, shoulderScale, armW, bellyDepth, waistScale } = scale;
     const shoulderBx = bx * shoulderScale;
@@ -278,21 +275,22 @@ export function addHoodieOrTunic(group, limbs, spec, scale, isHoodie, ctx) {
     const shadeLight = ctx.lighten(baseCol, 0.1);
     const trimCol = isHoodie ? shadeLight : colors.accent || shadeLight;
 
-    // Lower tunic skirt / hem band + contrasting bottom trim
-    group.add(ctx.box(waistBx + 0.1, 0.36, bz + bellyDepth + 0.1, shadeDark, 0, 0.72, bellyDepth * 0.5));
+    // Lower tunic skirt / hem band + contrasting bottom trim. No waist strip:
+    // a band at belt height reads as a belt, and belts are opt-in accessories.
+    const skirtCol = isHoodie ? ctx.darken(baseCol, 0.04) : shadeDark;
+    group.add(ctx.box(waistBx + 0.1, 0.36, bz + bellyDepth + 0.1, skirtCol, 0, 0.72, bellyDepth * 0.5));
     group.add(ctx.box(waistBx + 0.12, 0.08, bz + bellyDepth + 0.12, trimCol, 0, 0.55, bellyDepth * 0.5));
-    if (!hasBeltAccessory(spec)) {
-        group.add(ctx.box(waistBx + 0.11, 0.042, bz + bellyDepth + 0.11, trimCol, 0, 0.905, bellyDepth * 0.5));
-    }
 
     // Long sleeves + ribbed cuffs on armL / armR scaled to armW
     _addArmSleevesAndCuffs(limbs, baseCol, shadeDark, 0.72, armW, ctx);
 
-    // Front kangaroo pocket + angled pocket welts at bellyFrontZ
+    // Front kangaroo pocket; angled welt fold strips on high tier only
     group.add(ctx.box(waistBx * 0.58, 0.3, 0.07, shadeLight, 0, 1.04, bellyFrontZ + 0.04));
     for (const side of [-1, 1]) {
-        const welt = ctx.box(0.06, 0.24, 0.06, shadeDark, side * waistBx * 0.3, 1.03, bellyFrontZ + 0.052);
-        group.add(ctx.rotBox(welt, [0, 0, side * 0.22]));
+        if (tier === 'high') {
+            const welt = ctx.box(0.06, 0.24, 0.06, shadeDark, side * waistBx * 0.3, 1.03, bellyFrontZ + 0.052);
+            group.add(ctx.rotBox(welt, [0, 0, side * 0.22]));
+        }
         group.add(ctx.box(0.18, 0.18, bz * 0.72, baseCol, side * shoulderBx * 0.38, 2.05, 0));
     }
 
@@ -302,11 +300,13 @@ export function addHoodieOrTunic(group, limbs, spec, scale, isHoodie, ctx) {
     group.add(ctx.rotBox(ctx.box(shoulderBx * 0.84, 0.24, 0.24, shadeDark, 0, cowlY - 0.02, -(bz * 0.5 + 0.06)), [-0.18, 0, 0]));
 
     if (isHoodie) {
-        const cordCol = colors.accent || '#ece8de';
-        const cordX = Math.max(0.11, shoulderBx * 0.14);
-        for (const side of [-1, 1]) {
-            group.add(ctx.box(0.04, 0.24, 0.03, cordCol, side * cordX, 1.84, chestFrontZ + 0.045));
-            group.add(ctx.box(0.048, 0.05, 0.038, shadeDark, side * cordX, 1.71, chestFrontZ + 0.046));
+        if (tier === 'high') {
+            const cordCol = colors.accent || '#ece8de';
+            const cordX = Math.max(0.11, shoulderBx * 0.14);
+            for (const side of [-1, 1]) {
+                group.add(ctx.box(0.04, 0.24, 0.03, cordCol, side * cordX, 1.84, chestFrontZ + 0.045));
+                group.add(ctx.box(0.048, 0.05, 0.038, shadeDark, side * cordX, 1.71, chestFrontZ + 0.046));
+            }
         }
     } else {
         group.add(ctx.box(0.14, 0.22, 0.04, trimCol, 0, 1.9, chestFrontZ + 0.032));
@@ -315,7 +315,7 @@ export function addHoodieOrTunic(group, limbs, spec, scale, isHoodie, ctx) {
 
 /**
  * Add stylized 3D tunic layering when outfit_style is empty on medium/high tiers:
- * layered waist shirt fold + hem lip, V-collar placket, rolled sleeve cuffs, and trouser cuffs.
+ * clean collar placket & rolled cuffs at medium; waist shirt fold & angled collar tabs at high.
  * @param {any} group
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} spec
@@ -323,6 +323,7 @@ export function addHoodieOrTunic(group, limbs, spec, scale, isHoodie, ctx) {
  * @param {VoxelCtx} ctx
  */
 export function addStylizedTunicDetails(group, limbs, spec, scale, ctx) {
+    const tier = spec?.tier ?? 'high';
     const c = spec?.colors ?? {};
     const { bx, bz, shoulderScale, armW, legW, bellyDepth, waistScale } = scale;
     const shoulderBx = bx * shoulderScale;
@@ -333,21 +334,24 @@ export function addStylizedTunicDetails(group, limbs, spec, scale, ctx) {
     const shirtDark = ctx.darken(shirtCol, 0.1);
     const shirtLight = ctx.lighten(shirtCol, 0.14);
 
-    // Layered waist shirt fold + subtle under-hem lip tapering under belly
-    const foldD = bz + bellyDepth * 0.65 + 0.09;
-    const foldZ = bellyDepth * 0.25;
-    group.add(ctx.box(waistBx + 0.09, 0.15, foldD, shirtDark, 0, 0.77, foldZ));
-    group.add(ctx.box(waistBx + 0.05, 0.07, bz + bellyDepth * 0.65 + 0.05, shirtLight, 0, 0.68, foldZ));
+    if (tier === 'high') {
+        const foldD = bz + bellyDepth * 0.65 + 0.09;
+        const foldZ = bellyDepth * 0.25;
+        group.add(ctx.box(waistBx + 0.09, 0.15, foldD, shirtDark, 0, 0.77, foldZ));
+        group.add(ctx.box(waistBx + 0.05, 0.07, bz + bellyDepth * 0.65 + 0.05, shirtLight, 0, 0.68, foldZ));
+    }
 
-    // Tailored collar ring + front V-collar placket + angled collar fold tabs on chestFrontZ
+    // Tailored collar ring + front V-collar placket; angled collar fold tabs on high tier
     group.add(ctx.box(shoulderBx * 0.62, 0.07, bz + 0.045, shirtLight, 0, 2.03, 0));
     group.add(ctx.box(0.12, 0.24, 0.04, shirtLight, 0, 1.88, chestFrontZ + 0.038));
-    for (const side of [-1, 1]) {
-        const tab = ctx.box(0.16, 0.11, 0.045, shirtLight, side * shoulderBx * 0.16, 1.96, chestFrontZ + 0.032);
-        group.add(ctx.rotBox(tab, [0.06, 0, -side * 0.22]));
-    }
-    if (!hasBeltAccessory(spec) && waistScale >= 0.9) {
-        group.add(ctx.box(0.15, 0.17, 0.035, shirtDark, shoulderBx * 0.25, 1.66, chestFrontZ + 0.024));
+    if (tier === 'high') {
+        for (const side of [-1, 1]) {
+            const tab = ctx.box(0.16, 0.11, 0.045, shirtLight, side * shoulderBx * 0.16, 1.96, chestFrontZ + 0.032);
+            group.add(ctx.rotBox(tab, [0.06, 0, -side * 0.22]));
+        }
+        if (!hasBeltAccessory(spec) && waistScale >= 0.9) {
+            group.add(ctx.box(0.15, 0.17, 0.035, shirtDark, shoulderBx * 0.25, 1.66, chestFrontZ + 0.024));
+        }
     }
 
     // Rolled sleeve cuffs + sized sleeve shells on armL / armR
@@ -361,8 +365,9 @@ export function addStylizedTunicDetails(group, limbs, spec, scale, ctx) {
     }
 
     // Folded trouser cuffs on legL / legR (stagger above ankle when footwear adds its own cuff)
+    const species = String(spec?.species ?? c.species ?? '').toLowerCase();
     const shoesStyle = (c.shoes_style ?? spec?.shoes_style ?? '').toLowerCase();
-    const hasFootwearCuff = /sneaker|boot|hoof|hooves|paw/.test(shoesStyle);
+    const hasFootwearCuff = /sneaker|boot|hoof|hooves|paw|claw/.test(shoesStyle) || (!shoesStyle && (species === 'lion' || species === 'raccoon'));
     const legCuffW = legW * 1.08;
     const legCuffD = Math.max(0.8 * bz, legW) + 0.07;
     const legCuffY = hasFootwearCuff ? -0.88 : -1.06;

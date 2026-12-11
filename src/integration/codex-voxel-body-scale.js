@@ -12,16 +12,20 @@ const _BUILD_ALIASES = {
     petite: 'slim', lean: 'slim',
     buff: 'muscular', athletic: 'muscular', broad: 'muscular', heroic: 'muscular', brawny: 'muscular', jacked: 'muscular',
     bulky: 'stocky', stout: 'stocky', burly: 'stocky',
-    chubby: 'fat', heavy: 'fat', rotund: 'fat', obese: 'fat', plump: 'fat', portly: 'fat',
+    plump: 'chubby', portly: 'chubby', dad_bod: 'chubby', dadbod: 'chubby', soft: 'chubby',
+    heavy: 'fat', rotund: 'fat', obese: 'fat',
 };
 
+// Builds must read at a glance: skinny = narrow torso + thin limbs; muscular =
+// broad V-taper chest + thick arms; chubby/stocky/fat = grounded dad-bod belly + thicker arms & legs.
 const _BUILD_PROFILES = {
-    skinny:   { bx: 0.70, bz: 0.44, waistScale: 0.84, bellyDepth: 0,    armW: 0.33, legW: 0.29, headW: 0.90, headH: 1.0,  heightScale: 1.04 },
-    slim:     { bx: 0.84, bz: 0.52, waistScale: 0.92, bellyDepth: 0,    armW: 0.40, legW: 0.36, headW: 0.95, headH: 1.0,  heightScale: 1.02 },
+    skinny:   { bx: 0.66, bz: 0.42, waistScale: 0.82, bellyDepth: 0,    armW: 0.30, legW: 0.27, headW: 0.92, headH: 1.02, heightScale: 1.05 },
+    slim:     { bx: 0.82, bz: 0.50, waistScale: 0.90, bellyDepth: 0,    armW: 0.38, legW: 0.34, headW: 0.95, headH: 1.0,  heightScale: 1.02 },
     medium:   { bx: 1.0,  bz: 0.62, waistScale: 1.0,  bellyDepth: 0,    armW: 0.50, legW: 0.44, headW: 1.0,  headH: 1.0,  heightScale: 1.0  },
-    muscular: { bx: 1.24, bz: 0.70, waistScale: 0.82, bellyDepth: 0,    armW: 0.58, legW: 0.50, headW: 1.02, headH: 1.0,  heightScale: 1.02 },
-    stocky:   { bx: 1.22, bz: 0.74, waistScale: 1.06, bellyDepth: 0.10, armW: 0.58, legW: 0.52, headW: 1.05, headH: 0.96, heightScale: 0.95 },
-    fat:      { bx: 1.38, bz: 0.86, waistScale: 1.14, bellyDepth: 0.22, armW: 0.64, legW: 0.58, headW: 1.10, headH: 0.96, heightScale: 0.96 },
+    muscular: { bx: 1.30, bz: 0.74, waistScale: 0.78, bellyDepth: 0,    armW: 0.66, legW: 0.52, headW: 1.0,  headH: 1.0,  heightScale: 1.03 },
+    chubby:   { bx: 1.16, bz: 0.72, waistScale: 1.05, bellyDepth: 0.14, armW: 0.58, legW: 0.52, headW: 1.04, headH: 0.98, heightScale: 0.98 },
+    stocky:   { bx: 1.22, bz: 0.74, waistScale: 1.04, bellyDepth: 0.12, armW: 0.60, legW: 0.56, headW: 1.05, headH: 0.95, heightScale: 0.92 },
+    fat:      { bx: 1.28, bz: 0.78, waistScale: 1.08, bellyDepth: 0.20, armW: 0.64, legW: 0.58, headW: 1.08, headH: 0.96, heightScale: 0.96 },
     tall:     { bx: 0.94, bz: 0.58, waistScale: 0.94, bellyDepth: 0,    armW: 0.46, legW: 0.42, headW: 0.96, headH: 1.02, heightScale: 1.08 },
     short:    { bx: 0.90, bz: 0.58, waistScale: 1.02, bellyDepth: 0.04, armW: 0.46, legW: 0.42, headW: 1.04, headH: 0.98, heightScale: 0.90 },
 };
@@ -62,14 +66,17 @@ const _BELLY_PRESET_MAP = {
     slim: 0,
     soft: 0.06,
     slight: 0.06,
-    chubby: 0.12,
+    chubby: 0.14,
     stocky: 0.12,
-    potbelly: 0.22,
-    round: 0.22,
-    rotund: 0.22,
-    heavy: 0.22,
-    fat: 0.22,
+    potbelly: 0.26,
+    round: 0.26,
+    rotund: 0.30,
+    heavy: 0.30,
+    fat: 0.30,
+    huge: 0.34,
 };
+
+const _MAX_BELLY = 0.34;
 
 function _normalizeBuild(rawBuild) {
     const key = String(rawBuild ?? 'medium').toLowerCase().trim();
@@ -105,12 +112,12 @@ function _normalizeHeightScale(raw, fallback) {
 function _normalizeBellyDepth(raw, fallback) {
     if (raw === undefined || raw === null || raw === '') return fallback;
     if (typeof raw === 'number' && Number.isFinite(raw)) {
-        return Math.max(0, Math.min(0.24, raw));
+        return Math.max(0, Math.min(_MAX_BELLY, raw));
     }
     const str = String(raw).toLowerCase().trim();
     if (_BELLY_PRESET_MAP[str] !== undefined) return _BELLY_PRESET_MAP[str];
     const parsed = Number(str);
-    if (Number.isFinite(parsed)) return Math.max(0, Math.min(0.24, parsed));
+    if (Number.isFinite(parsed)) return Math.max(0, Math.min(_MAX_BELLY, parsed));
     return fallback;
 }
 
@@ -118,12 +125,19 @@ export function buildScale(build, shoulderWidth, overrides = {}) {
     const buildKey = _normalizeBuild(build);
     const prof = _BUILD_PROFILES[buildKey];
     const shoulderScale = _normalizeShoulderScale(shoulderWidth);
-    const bellyDepth = _normalizeBellyDepth(overrides?.belly, prof.bellyDepth);
+    const explicitBelly = _normalizeBellyDepth(overrides?.belly, prof.bellyDepth);
+    // A heavy build never gets a smaller belly than its profile unless the
+    // spec explicitly asks for a flat one (belly: 0).
+    const bellyDepth = explicitBelly > 0 ? Math.max(explicitBelly, prof.bellyDepth) : explicitBelly;
     const heightScale = _normalizeHeightScale(overrides?.height_scale ?? overrides?.height, prof.heightScale);
-    const waistScale = bellyDepth >= 0.14 ? Math.max(prof.waistScale, 1 + bellyDepth * 0.55) : prof.waistScale;
+    const waistScale = bellyDepth >= 0.14 ? Math.max(prof.waistScale, 1 + bellyDepth * 0.38) : prof.waistScale;
+    const armW = bellyDepth >= 0.12 ? Math.max(prof.armW, 0.55) : prof.armW;
+    const legW = bellyDepth >= 0.12 ? Math.max(prof.legW, 0.49) : prof.legW;
     return {
         buildKey,
         ...prof,
+        armW,
+        legW,
         shoulderScale,
         bellyDepth,
         heightScale,

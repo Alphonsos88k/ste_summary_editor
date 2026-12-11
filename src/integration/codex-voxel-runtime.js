@@ -28,6 +28,7 @@ export const CHAR_BASE_Y = -0.3;
  *   bodyScale: { buildKey: string, bx: number, bz: number, shoulderScale: number, waistScale: number, bellyDepth: number, armW: number, legW: number, headW: number, headH: number, heightScale: number, hasShell: boolean },
  *   charBaseY: number,
  *   heightScale: number,
+ *   armSplay: number,
  * }}
  */
 export const rig = {
@@ -36,6 +37,8 @@ export const rig = {
     bodyScale:   { buildKey: 'medium', bx: 1, bz: 0.62, shoulderScale: 1, waistScale: 1, bellyDepth: 0, armW: 0.5, legW: 0.44, headW: 1, headH: 1, heightScale: 1, hasShell: false },
     charBaseY:   CHAR_BASE_Y,
     heightScale: 1.0,
+    // Extra outward arm angle (radians) so arms clear a wide belly/hips — set by body.js, read by poses
+    armSplay:    0,
 };
 
 /** @type {{ gridHelper: any, animatedMeshes: Array<{ mesh: any, baseY: number, phase: number }>, hasGroundPlate?: boolean }} */

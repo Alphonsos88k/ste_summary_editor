@@ -11,15 +11,15 @@ import { box, makeVoxelCtx, rotBox } from './codex-voxel-materials.js';
 import { addVoxelProp } from './codex-voxel-props.js';
 import { rig } from './codex-voxel-runtime.js';
 import { accessoryColor, accessoryScale, accessoryType } from './codex-voxel-spec-utils.js';
-import { addArmorChest, addCape, addCrown, addGlasses, addGloves, addHalo, addHat, addNecklace, addScarf, addShoulderPad } from './codex-voxel-wearables.js';
+import { addArmorChest, addCape, addCrown, addGlasses, addGloves, addHalo, addHat, addNecklace, addScarf, addShoulderPad, addWitchHat } from './codex-voxel-wearables.js';
 import { addVoxelWings } from './codex-voxel-wings.js';
 
 // ─── Accessory sets ───────────────────────────────────────────────────────
 
 const _SIMPLE_ACCESSORIES = new Set([
-    'hat', 'belt', 'cape', 'scarf', 'glasses', 'horns', 'antlers', 'tail', 'wings', 'necklace',
+    'hat', 'witch_hat', 'belt', 'cape', 'scarf', 'glasses', 'horns', 'antlers', 'tail', 'wings', 'necklace',
 ]);
-const _HEAD_ACCESSORIES = new Set(['hat', 'crown', 'halo', 'glasses', 'horns', 'antlers']);
+const _HEAD_ACCESSORIES = new Set(['hat', 'witch_hat', 'crown', 'halo', 'glasses', 'horns', 'antlers']);
 const _PROP_ACCESSORIES = new Set([
     'sword', 'blade', 'katana', 'greatsword', 'dagger', 'knife',
     'axe', 'woodaxe', 'hatchet', 'battleaxe',
@@ -37,8 +37,11 @@ export function applyTierAccessories(g, headGroup, active, c, tier) {
         list.push(tObj);
     }
     const limit    = _ACC_LIMITS[tier] ?? 2;
-    const filtered = list.slice(0, limit).filter(a => tier !== 'minimum' || _SIMPLE_ACCESSORIES.has(accessoryType(a)));
-    filtered.forEach(a => _renderAccessory(g, headGroup, a, c, tier));
+    const filtered = _dropPlainHatUnderWitchHat(list)
+        .slice(0, limit)
+        .filter(a => tier !== 'minimum' || _SIMPLE_ACCESSORIES.has(accessoryType(a)));
+    const ctxFit   = _wingFit(active, c);
+    filtered.forEach(a => _renderAccessory(g, headGroup, a, c, tier, ctxFit));
 }
 
 export function applyTierTattoosAndCustom(g, active, bodyScale, tier) {
@@ -61,26 +64,57 @@ function _renderCustomParts(g, parts = [], limit = 24) {
 
 // ─── Accessory dispatcher ─────────────────────────────────────────────────
 
-function _renderWingsAccessory(g, headGroup, acc, c, tier) {
+/** True for a witch hat: `witch_hat` type or a `hat` styled `witch`. */
+function _isWitchHat(a) {
+    const type = accessoryType(a).toLowerCase();
+    if (type === 'witch_hat') return true;
+    const style = typeof a === 'object' && a !== null ? String(a.style ?? '').toLowerCase() : '';
+    return type === 'hat' && style.includes('witch');
+}
+
+/** A witch hat replaces the plain box hat: never draw both on one head. */
+function _dropPlainHatUnderWitchHat(list) {
+    if (!list.some(_isWitchHat)) return list;
+    return list.filter(a => _isWitchHat(a) || accessoryType(a).toLowerCase() !== 'hat');
+}
+
+/**
+ * What wings must clear on the back: torso shell, cape, hood capelet and long
+ * hair. Wings only ever come from an explicit wings accessory.
+ */
+function _wingFit(active, c) {
+    const accs  = (active.accessories ?? []).map(a => accessoryType(a).toLowerCase());
+    const style = String(c.hair_style ?? '').toLowerCase();
+    return {
+        cape:     accs.includes('cape'),
+        hooded:   style === 'hooded',
+        longHair: ['long', 'flowing', 'braids', 'ponytail', 'curly', 'wavy'].includes(style),
+        hat:      (active.accessories ?? []).some(_isWitchHat),
+    };
+}
+
+function _renderWingsAccessory(g, headGroup, acc, c, tier, fit) {
     const pos   = typeof acc === 'object' && acc !== null ? (acc.position ?? '') : '';
     const style = typeof acc === 'object' && acc !== null ? (acc.style ?? '').toLowerCase() : '';
     const host  = (style.includes('valkyrie') || pos === 'head_top') ? headGroup : g;
-    const wp    = addVoxelWings(host, acc, c, tier, makeVoxelCtx());
+    const ctx   = { ...makeVoxelCtx(), bodyScale: rig.bodyScale, wingFit: fit };
+    const wp    = addVoxelWings(host, acc, c, tier, ctx);
     if (wp) {
         rig.limbs.wingL = wp.wingL;
         rig.limbs.wingR = wp.wingR;
     }
 }
 
-function _renderAccessory(g, headGroup, acc, c, tier) {
-    const type   = accessoryType(acc).toLowerCase();
+function _renderAccessory(g, headGroup, acc, c, tier, fit) {
+    const type   = _isWitchHat(acc) ? 'witch_hat' : accessoryType(acc).toLowerCase();
     const color  = accessoryColor(acc, c.accent);
     const sc     = accessoryScale(acc);
     const pos    = typeof acc === 'string' ? '' : (acc.position ?? '');
     const style  = typeof acc === 'string' ? '' : (acc.style ?? '');
     const target = _HEAD_ACCESSORIES.has(type) ? headGroup : g;
 
-    if (type === 'wings') { _renderWingsAccessory(g, headGroup, acc, c, tier); return; }
+    if (type === 'wings') { _renderWingsAccessory(g, headGroup, acc, c, tier, fit); return; }
+    if (type === 'witch_hat') { addWitchHat(headGroup, typeof acc === 'object' ? acc?.color : '', sc, c, tier); return; }
     if (type === 'belt')  { addBeltWithBuckle(g, color, rig.bodyScale, makeVoxelCtx()); return; }
     if (_PROP_ACCESSORIES.has(type)) {
         if (tier !== 'minimum') addVoxelProp(rig.limbs, acc, c, makeVoxelCtx());

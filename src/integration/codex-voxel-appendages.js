@@ -7,7 +7,7 @@
 
 import { darken, lighten, mixColor } from './codex-voxel-color.js';
 import { box, boxes, noShadowBox, rotBox } from './codex-voxel-materials.js';
-import { BODY_Y } from './codex-voxel-runtime.js';
+import { BODY_Y, THREE } from './codex-voxel-runtime.js';
 
 // ─── Ears ─────────────────────────────────────────────────────────────────
 
@@ -61,20 +61,47 @@ export function addOrcTusks(g, headW, hasMuzzle) {
     }
 }
 
+/**
+ * Long pointed elf ears: a 4-segment blade angled up, out and back from the
+ * side of the head, long enough to stick out past any hairstyle or hood.
+ * Built in a pivot group so the inner-ear plate follows the ear's tilt.
+ * @param {any} g
+ * @param {{ earCol: string, innerCol: string, earY: number, headW: number, headH: number, tier: string }} o
+ */
+function _addElfEars(g, o) {
+    const { earCol, innerCol, earY, headW, headH, tier } = o;
+    const sc = 0.86 * headH;
+    const segs = [
+        [0.10, 0.30, 0.26, 0.040, 0.10,  0.00],
+        [0.09, 0.24, 0.21, 0.050, 0.34, -0.05],
+        [0.08, 0.20, 0.15, 0.055, 0.54, -0.10],
+        [0.06, 0.15, 0.08, 0.060, 0.70, -0.15],
+    ];
+    const tipCol = lighten(earCol, 0.05);
+    for (const side of [-1, 1]) {
+        const ear = new THREE.Group();
+        ear.position.set(side * (headW * 0.5 + 0.02), earY - 0.06, -0.02);
+        ear.rotation.set(-0.10, -side * 0.45, -side * 0.62);
+        ear.scale.setScalar(sc);
+        const n = tier === 'minimum' ? 3 : segs.length;
+        for (let i = 0; i < n; i++) {
+            const [w, h, d, x, y, z] = segs[i];
+            ear.add(box(w, h, d, i === n - 1 ? tipCol : earCol, side * x, y, z));
+        }
+        if (tier !== 'minimum') {
+            ear.add(noShadowBox(0.03, 0.40, 0.12, innerCol, side * 0.095, 0.22, -0.02));
+        }
+        g.add(ear);
+    }
+}
+
 export function addSideEars(g, c, earStyle, headW, headH, tier) {
     const earCol = darken(mixColor(c.skin, '#e09090', earStyle === 'orc' ? 0.12 : 0.3), 0.06);
     const innerCol = darken(earCol, 0.12);
     const earY = BODY_Y.HEAD - 0.03 * headH;
 
     if (earStyle === 'elf') {
-        const ex = headW * 0.5 + 0.055;
-        for (const side of [-1, 1]) {
-            g.add(rotBox(box(0.16, 0.18, 0.12, earCol, side * ex, earY + 0.02, 0), [0, 0, side * 0.25]));
-            g.add(rotBox(box(0.14, 0.08, 0.08, earCol, side * (ex + 0.075), earY + 0.06, -0.01), [0, 0, side * 0.25]));
-            if (tier !== 'minimum') {
-                g.add(rotBox(box(0.08, 0.10, 0.05, innerCol, side * (ex + 0.005), earY + 0.02, 0.035), [0, 0, side * 0.25]));
-            }
-        }
+        _addElfEars(g, { earCol, innerCol, earY, headW, headH, tier });
         return;
     }
 

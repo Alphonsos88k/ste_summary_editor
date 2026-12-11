@@ -14,7 +14,7 @@
  */
 
 /**
- * @typedef {{ add: (...objs: any[]) => any }} VoxelGroup
+ * @typedef {{ add: (...objs: any[]) => any, userData?: Record<string, any> }} VoxelGroup
  */
 
 /**
@@ -228,6 +228,21 @@ export function addBoxes(group, opts, color, specs) {
         _registerPlanes(opts.planes, spec);
     }
     opts.ctx.boxes(group, color, _shiftSpecs(specs, opts.dy));
+}
+
+/**
+ * Resolve each axis-aligned spec against the plane tracker (so no face is
+ * coplanar with the head or earlier hair boxes), then place them.
+ * @param {VoxelGroup} group
+ * @param {HairBuildOpts} opts
+ * @param {string} color
+ * @param {VoxelBoxSpec[]} specs
+ * @param {NudgeDir} dir
+ */
+export function addSafeBoxes(group, opts, color, specs, dir) {
+    for (const spec of specs) {
+        addBoxes(group, opts, color, [resolveNonCoplanar(spec, opts.planes, dir)]);
+    }
 }
 
 /**

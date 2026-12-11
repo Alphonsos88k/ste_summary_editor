@@ -5,7 +5,10 @@
  * colours) and the key-art glow pool / shadow disc / backdrop glow.
  */
 
+import { darken, lighten, mixColor } from './codex-voxel-color.js';
+import { setRimLight } from './codex-voxel-rim.js';
 import { THREE, stageRefs } from './codex-voxel-runtime.js';
+import { backdropGradientTex } from './codex-voxel-textures.js';
 
 let _lightAmb      = null;
 let _lightHemi     = null;
@@ -18,6 +21,7 @@ let _shadowCatcher = null;
 
 let _glowBg        = null;
 let _stageTone     = 'auto';   // 'auto' follows spec lighting; or a named stage
+let _camDist       = 6;        // camera → character distance (fog follows it)
 
 // Key, fill, rim, ambient and hemisphere lights — recoloured per stage by applyLighting
 export function createStageLights(scene) {
@@ -42,19 +46,21 @@ export function createStageLights(scene) {
 export function configureRendererShading(renderer) {
     if ('toneMapping' in renderer && THREE.ACESFilmicToneMapping !== undefined) {
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.08;
+        renderer.toneMappingExposure = 1.12;
     }
     // Real shadow mapping — self-shadowing carves the model's definition and
-    // grounds it with a true contact shadow (the MC Dungeons render trick)
+    // grounds it with a true contact shadow. PCF (not PCFSoft) honours
+    // shadow.radius: a wide, soft penumbra like the soft-glow references.
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type    = THREE.PCFShadowMap;
     _lightDir.castShadow = true;
-    _lightDir.shadow.mapSize.set(2048, 2048);
-    _lightDir.shadow.bias = -0.0015;
-    _lightDir.shadow.normalBias = 0.035;
+    _lightDir.shadow.mapSize.set(1024, 1024);
+    _lightDir.shadow.radius = 4.5;
+    _lightDir.shadow.bias = -0.0012;
+    _lightDir.shadow.normalBias = 0.04;
     const shCam = _lightDir.shadow.camera;
     shCam.near = 1; shCam.far = 25;
-    shCam.left = -7; shCam.right = 7; shCam.top = 9; shCam.bottom = -3;
+    shCam.left = -6.5; shCam.right = 6.5; shCam.top = 8; shCam.bottom = -3;
     shCam.updateProjectionMatrix();
 }
 
@@ -71,24 +77,35 @@ export function resetStageLights() {
     _glowBg        = null;
 }
 
-// ─── Lighting presets ─────────────────────────────────────────────────────
-
 // ─── Stage presets ────────────────────────────────────────────────────────
-// Bright pastel studio stages (reference-art style: character brightly lit on
-// a soft gradient, dark contact shadow under the feet) plus two dark stages.
-// bright:true → contact shadow + hidden grid; false → additive glow pool.
+// Bright pastel studio stages (soft warm key, cool sky fill, warm ground
+// bounce, gradient backdrop) plus two dark stages. bright:true → contact
+// shadow + hidden grid; false → additive glow pool + stronger rim.
+// Every preset passes through _readable() so dark palettes never get crushed.
 
 const _STAGES = {
-    //                       bg        amb                 hemi                                 dir (key)                   fill                                rim               glow
-    // Bright stages: balanced front irradiance (~2.14 total) so saturated reds/browns stay rich without pink blowout
-    bright_warm:  { bright: true,  bg: 0xefe4d0, amb: [0xfff8ee, 0.38], hemi: [0xfff5e4, 0x6e5644, 0.44], dir: [0xfff0da, 1.04, [ 3, 6, 5]], fill: [0xffeedd, 0.28, [-2, 2, 5]],      rim: [0xffb060, 0.72], glow: 0xfff6e8 },
-    bright_cool:  { bright: true,  bg: 0x9fc4e8, amb: [0xf0f6ff, 0.38], hemi: [0xf4f8ff, 0x626472, 0.44], dir: [0xffffff, 1.04, [ 3, 6, 5]], fill: [0xe8f2ff, 0.28, [-2, 2, 5]],      rim: [0x6fa8ff, 0.78], glow: 0xeaf4ff },
-    bright_green: { bright: true,  bg: 0x9ed49a, amb: [0xf2fff0, 0.38], hemi: [0xfff6e8, 0x5c6648, 0.44], dir: [0xfffbe8, 1.04, [ 3, 6, 5]], fill: [0xf0ffe8, 0.28, [-2, 2, 5]],      rim: [0x60cc70, 0.78], glow: 0xeeffe8 },
-    bright_pink:  { bright: true,  bg: 0xe4bcc8, amb: [0xfff4f6, 0.36], hemi: [0xfff4f2, 0x70545a, 0.44], dir: [0xfff2ea, 1.04, [ 3, 6, 5]], fill: [0xfff0f4, 0.28, [-2, 2, 5]],      rim: [0xe07898, 0.78], glow: 0xffeef2 },
-    bright_amber: { bright: true,  bg: 0xf0d488, amb: [0xfff8e0, 0.40], hemi: [0xfff5e0, 0x6e543c, 0.44], dir: [0xffe8b0, 1.04, [ 2, 6, 4]], fill: [0xfff0d0, 0.28, [-2, 2, 5]],      rim: [0xff9930, 0.78], glow: 0xfff4d8 },
-    dark:         { bright: false, bg: 0x06060c, amb: [0x2c3450, 0.36], hemi: [0x586ea8, 0x241c2c, 0.38], dir: [0xfff4e0, 1.45, [ 4, 7, 4]], fill: [0x6688ff, 0.72, [-2.5, 2.0, 5.2]], rim: [0x587aff, 1.60], glow: 0x383a78 },
-    eerie:        { bright: false, bg: 0x040a04, amb: [0x1c3c28, 0.36], hemi: [0x44885a, 0x1e1828, 0.38], dir: [0x78ffaa, 1.20, [ 2, 6, 4]], fill: [0x6644aa, 0.65, [-2.5, 2.0, 5.2]], rim: [0x44ff99, 1.45], glow: 0x225c36 },
+    //                       bg        amb                 hemi (sky, ground, i)                dir (key)                   fill                                rim               glow
+    bright_warm:  { bright: true,  bg: 0xefe4d0, amb: [0xfff8ee, 0.30], hemi: [0xdfe9ff, 0x9a7a58, 0.84], dir: [0xffe6c4, 1.05, [ 3.2, 6.2, 4.8]], fill: [0xdde8ff, 0.42, [-3.2, 2.4, 4.0]], rim: [0xffc890, 0.65], glow: 0xfff6e8 },
+    bright_cool:  { bright: true,  bg: 0x9fc4e8, amb: [0xf0f6ff, 0.30], hemi: [0xe4efff, 0x76706a, 0.84], dir: [0xfff4e4, 1.05, [ 3.2, 6.2, 4.8]], fill: [0xd8e8ff, 0.42, [-3.2, 2.4, 4.0]], rim: [0x9cc4ff, 0.65], glow: 0xeaf4ff },
+    bright_green: { bright: true,  bg: 0xa8d8a0, amb: [0xf2fff0, 0.30], hemi: [0xeef8ff, 0x7a7656, 0.84], dir: [0xfff0d4, 1.05, [ 3.2, 6.2, 4.8]], fill: [0xe4f0ff, 0.42, [-3.2, 2.4, 4.0]], rim: [0xe8ffc8, 0.65], glow: 0xeeffe8 },
+    bright_pink:  { bright: true,  bg: 0xe8c4ce, amb: [0xfff4f6, 0.30], hemi: [0xf0ecff, 0x86646a, 0.84], dir: [0xffeadc, 1.05, [ 3.2, 6.2, 4.8]], fill: [0xe8eaff, 0.42, [-3.2, 2.4, 4.0]], rim: [0xffc0d0, 0.65], glow: 0xffeef2 },
+    bright_amber: { bright: true,  bg: 0xf0d488, amb: [0xfff8e0, 0.30], hemi: [0xe8eeff, 0x8a6a44, 0.84], dir: [0xffdca8, 1.05, [ 3.2, 6.2, 4.8]], fill: [0xdfe6ff, 0.42, [-3.2, 2.4, 4.0]], rim: [0xffb050, 0.65], glow: 0xfff4d8 },
+    dark:         { bright: false, bg: 0x0c0d18, amb: [0x3a4466, 0.45], hemi: [0x7088c8, 0x3a2c3a, 0.62], dir: [0xfff0dc, 1.65, [ 4, 7, 4]],       fill: [0x8098ff, 0.62, [-2.5, 2.0, 5.2]], rim: [0x7a9aff, 1.05], glow: 0x40448a },
+    eerie:        { bright: false, bg: 0x0a140e, amb: [0x34503e, 0.45], hemi: [0x8ac8a4, 0x2e2638, 0.62], dir: [0xe4fff0, 1.62, [ 2, 6, 4]],       fill: [0x9a80e0, 0.58, [-2.5, 2.0, 5.2]], rim: [0x9effc8, 1.0],  glow: 0x2c6a46 },
 };
+
+// Readability floor: enough ambient + key + fill that a near-black palette
+// still shows its shape (dark green character on the dark green stage).
+function _readable(p) {
+    return {
+        ...p,
+        amb:  [p.amb[0],  Math.max(p.amb[1], 0.25)],
+        hemi: [p.hemi[0], p.hemi[1], Math.max(p.hemi[2], p.bright ? 0.65 : 0.78)],
+        dir:  [p.dir[0],  Math.max(p.dir[1], p.bright ? 1.02 : 1.15), p.dir[2]],
+        fill: [p.fill[0], Math.max(p.fill[1], 0.34), p.fill[2]],
+        rim:  [p.rim[0],  Math.max(p.rim[1], p.bright ? 0.62 : 0.75)],
+    };
+}
 
 // Spec "lighting" value → stage (used when the stage tone setting is 'auto')
 const _LIGHTING_TO_STAGE = {
@@ -111,18 +128,33 @@ export function reapplyLighting(scene) {
     applyLighting(scene, _lastLighting);
 }
 
-export function applyLighting(scene, mode) {
-    if (!_lightAmb || !_lightDir || !_lightFill) return;
-    _lastLighting = mode;
-    const key = _stageTone !== 'auto' && _STAGES[_stageTone]
-        ? _stageTone
-        : (_LIGHTING_TO_STAGE[mode] ?? 'bright_warm');
-    const p = _STAGES[key];
-    if (scene) {
-        scene.background = new THREE.Color(p.bg);
-        // Depth haze — pushes the backdrop away from the character like key art
-        scene.fog = new THREE.Fog(p.bg, 11, 26);
-    }
+/**
+ * Keep the depth haze just behind the character whatever the zoom: the
+ * scenery fades softly into the backdrop, the character never does.
+ * @param {any} scene
+ * @param {number} [dist] camera → look-target distance (omit to keep the last one)
+ */
+export function setFogRange(scene, dist) {
+    if (Number.isFinite(dist)) _camDist = dist;
+    if (!scene?.fog) return;
+    scene.fog.near = _camDist + 0.9;
+    scene.fog.far  = _camDist + 7.5;
+}
+
+function _hex(n) { return `#${n.toString(16).padStart(6, '0')}`; }
+
+// Gradient studio backdrop + matching fog colour
+function _applyBackdrop(scene, p) {
+    const bg  = _hex(p.bg);
+    const top = p.bright ? mixColor(bg, '#bcd2f0', 0.22) : lighten(bg, 0.05);
+    const mid = p.bright ? lighten(bg, 0.1) : mixColor(bg, _hex(p.glow), 0.25);
+    const bottom = darken(bg, p.bright ? 0.05 : 0.02);
+    scene.background = backdropGradientTex(top, mid, bottom);
+    scene.fog = new THREE.Fog(new THREE.Color(mid), 8, 18);
+    setFogRange(scene);
+}
+
+function _applyLightColors(p) {
     _lightAmb.color.setHex(p.amb[0]);    _lightAmb.intensity  = p.amb[1];
     if (_lightHemi && p.hemi) {
         _lightHemi.color.setHex(p.hemi[0]);
@@ -132,6 +164,35 @@ export function applyLighting(scene, mode) {
     _lightDir.color.setHex(p.dir[0]);    _lightDir.intensity  = p.dir[1];  _lightDir.position.set(...p.dir[2]);
     _lightFill.color.setHex(p.fill[0]);  _lightFill.intensity = p.fill[1]; _lightFill.position.set(...p.fill[2]);
     if (_lightTop) { _lightTop.color.setHex(p.rim[0]); _lightTop.intensity = p.rim[1]; }
+    // Fresnel rim (soft tiers): character edge glow tinted by the stage rim,
+    // much fainter on scenery so the character is what separates
+    const rimCol = mixColor(_hex(p.rim[0]), '#ffffff', 0.35);
+    setRimLight('char',  rimCol, p.bright ? 0.26 : 0.34);
+    setRimLight('scene', rimCol, p.bright ? 0.05 : 0.1);
+}
+
+function _stageKey(mode) {
+    return _stageTone !== 'auto' && _STAGES[_stageTone]
+        ? _stageTone
+        : (_LIGHTING_TO_STAGE[mode] ?? 'bright_warm');
+}
+
+/**
+ * Whether a spec lighting value resolves to a bright (pastel) stage under the
+ * current stage-tone setting — the diorama softens itself to match.
+ * @param {string} mode
+ * @returns {boolean}
+ */
+export function stageIsBright(mode) {
+    return Boolean(_STAGES[_stageKey(mode)]?.bright);
+}
+
+export function applyLighting(scene, mode) {
+    if (!_lightAmb || !_lightDir || !_lightFill) return;
+    _lastLighting = mode;
+    const p = _readable(_STAGES[_stageKey(mode)]);
+    if (scene) _applyBackdrop(scene, p);
+    _applyLightColors(p);
     // Bright stage: soft dark contact shadow, no glow pool, no dark grid.
     // Dark stage: additive glow pool, grid visible for depth.
     // Hide _shadowCatcher on diorama base-plates (plate already receives shadows, avoids double-darkening + mid-air shadows).
@@ -144,7 +205,7 @@ export function applyLighting(scene, mode) {
         _glowBg.material.color.setHex(p.glow);
         // Bright stages: gentle backdrop gradient, not a blown-out hotspot.
         // Dark stages: strong glow silhouetting the character.
-        _glowBg.material.opacity = p.bright ? 0.3 : 0.9;
+        _glowBg.material.opacity = p.bright ? 0.34 : 0.85;
     }
 }
 
@@ -184,7 +245,7 @@ export function buildGlow(scene) {
         new THREE.PlaneGeometry(3.1, 3.1),
         new THREE.MeshBasicMaterial({
             map: tex, transparent: true, depthWrite: false,
-            color: 0x000000, opacity: 0.16, fog: false,
+            color: 0x1a1008, opacity: 0.2, fog: false,
         }),
     );
     _shadowDisc.rotation.x = -Math.PI / 2;
@@ -195,7 +256,7 @@ export function buildGlow(scene) {
     // light on any stage (ShadowMaterial renders only the shadow)
     _shadowCatcher = new THREE.Mesh(
         new THREE.PlaneGeometry(14, 14),
-        new THREE.ShadowMaterial({ opacity: 0.3 }),
+        new THREE.ShadowMaterial({ opacity: 0.22 }),
     );
     _shadowCatcher.rotation.x = -Math.PI / 2;
     _shadowCatcher.position.y = -0.898;

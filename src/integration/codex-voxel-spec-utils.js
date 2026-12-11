@@ -28,3 +28,14 @@ export function accessoryScale(a) {
     if (typeof a === 'string') return 1;
     return ({ small: 0.72, medium: 1, large: 1.35 })[a?.size] ?? 1;
 }
+
+/**
+ * Whole-word regex from a list of alternatives (each may itself be a small
+ * regex fragment), plus an optional trailing fragment such as a lookahead.
+ * Keeps long keyword lists readable instead of one giant regex literal.
+ * @param {string[]} words
+ * @param {string} [tail]
+ */
+export function wordRx(words, tail = '') {
+    return new RegExp(`\\b(?:${words.join('|')})\\b${tail}`);
+}

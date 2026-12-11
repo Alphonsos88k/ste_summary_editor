@@ -37,7 +37,74 @@ function _addSneakers(limbs, colors, scale, ctx) {
 }
 
 /**
- * Add cloven hoof toe/notch geometry and furry fetlock cuffs to legs.
+ * Hide the base body's flat shoe block on a leg (a 0.28-tall box at y = -1.26)
+ * so species feet (hooves) replace it instead of being glued onto a sneaker.
+ * @param {any} leg
+ */
+function _hideBaseShoe(leg) {
+    for (const child of leg?.children ?? []) {
+        const p = child?.geometry?.parameters;
+        if (p && Math.abs(p.height - 0.28) < 1e-6 && Math.abs(child.position.y + 1.26) < 1e-6) {
+            child.visible = false;
+        }
+    }
+}
+
+/**
+ * Keratin colour for hooves: an explicit `colors.hoof`, else the shoe colour
+ * when it is already dark and muted, else a near-black warm brown.
+ * @param {Record<string, any>} c
+ * @param {VoxelCtx} ctx
+ * @returns {string}
+ */
+function _hoofColor(c, ctx) {
+    if (c.hoof) return c.hoof;
+    const shoe = c.shoes ? new ctx.THREE.Color(c.shoes) : null;
+    if (shoe) {
+        const luma = 0.299 * shoe.r + 0.587 * shoe.g + 0.114 * shoe.b;
+        const chroma = Math.max(shoe.r, shoe.g, shoe.b) - Math.min(shoe.r, shoe.g, shoe.b);
+        if (luma < 0.12 && chroma < 0.12) return c.shoes;
+    }
+    return '#2c221d';
+}
+
+/**
+ * Fur colour for the fetlock tufts: the hair/fur colour, lifted when it is
+ * so dark it would vanish against the dark hoof.
+ * @param {Record<string, any>} spec
+ * @param {VoxelCtx} ctx
+ * @returns {string}
+ */
+function _fetlockFur(spec, ctx) {
+    const c = spec?.colors ?? {};
+    const fur = spec?.zones?.fur || c.fur || c.hair || ctx.darken(c.skin || '#8a5a2a', 0.1);
+    const col = new ctx.THREE.Color(fur);
+    const luma = 0.299 * col.r + 0.587 * col.g + 0.114 * col.b;
+    return luma < 0.16 ? ctx.lighten(fur, 0.42) : fur;
+}
+
+/**
+ * Minimalist fetlock fur cuff + clean front V-notch fur chevron on medium/high
+ * (keeps the cloven hoof blades completely uncovered).
+ * @param {any} leg
+ * @param {{ legW: number, legD: number, fur: string, tier: string }} o
+ * @param {VoxelCtx} ctx
+ */
+function _addFetlock(leg, o, ctx) {
+    const { legW, legD, fur, tier } = o;
+    leg.add(ctx.box(legW + 0.08, 0.14, legD + 0.08, fur, 0, -1.04, 0));
+    if (tier === 'minimum') return;
+    const shade = ctx.darken(fur, 0.10);
+    for (const s of [-1, 1]) {
+        const chevron = ctx.box(legW * 0.36, 0.09, 0.08, shade, s * legW * 0.24, -1.11, legD * 0.44);
+        leg.add(ctx.rotBox(chevron, [0.24, 0, -s * 0.24]));
+    }
+}
+
+/**
+ * Replace the shoe with an unmistakable cloven hoof: dark recessed heel
+ * bridge + two bold angled dark-keratin toe wedges separated by a wide,
+ * clearly visible central V-cleft, topped by a clean fetlock fur cuff.
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} spec
  * @param {NormalizedScale} scale
@@ -45,25 +112,47 @@ function _addSneakers(limbs, colors, scale, ctx) {
  */
 function _addHooves(limbs, spec, scale, ctx) {
     const c = spec?.colors ?? {};
+    const tier = spec?.tier ?? 'minimum';
     const { bz, legW } = scale;
-    const cuffW = legW * 1.08;
-    const cuffD = Math.max(0.8 * bz, legW) + 0.1;
-    const hoofCol = c.shoes || '#1a0a04';
-    const toeCol = ctx.darken(hoofCol, 0.05);
-    const fetlockCol = spec?.zones?.belly || ctx.lighten(c.skin || c.hair || '#8a5a2a', 0.08);
+    const legD = 0.8 * bz;
+    const hoofW = legW * 0.96;
+    const keratin = _hoofColor(c, ctx);
+    const keratinLight = ctx.lighten(keratin, 0.16);
+    const fur = _fetlockFur(spec, ctx);
+    const toeD = legD * 0.82 + 0.12;
 
     for (const leg of [limbs?.legL, limbs?.legR]) {
         if (!leg) continue;
-        leg.add(ctx.box(legW * 0.44, 0.22, 0.12, toeCol, -legW * 0.3, -1.285, 0.37));
-        leg.add(ctx.box(legW * 0.44, 0.22, 0.12, toeCol, legW * 0.3, -1.285, 0.37));
-        leg.add(ctx.box(legW * 0.17, 0.23, 0.06, '#090503', 0, -1.278, 0.39));
-        leg.add(ctx.box(legW * 0.48, 0.12, 0.08, hoofCol, 0, -1.2, -0.31));
-        leg.add(ctx.box(cuffW, 0.18, cuffD, fetlockCol, 0, -1.08, 0.01));
+        _hideBaseShoe(leg);
+        leg.add(ctx.box(hoofW * 0.84, 0.22, legD * 0.45, '#120d0a', 0, -1.28, -legD * 0.18));
+        leg.add(ctx.box(hoofW * 0.14, 0.10, 0.10, '#0c0806', 0, -1.18, 0.14));
+        for (const s of [-1, 1]) {
+            leg.add(ctx.box(hoofW * 0.42, 0.05, legD * 0.88 + 0.16, keratinLight, s * hoofW * 0.28, -1.375, 0.08));
+            const wedge = ctx.box(hoofW * 0.42, 0.22, toeD, keratin, s * hoofW * 0.28, -1.245, 0.075);
+            leg.add(ctx.rotBox(wedge, [-0.16, 0, 0]));
+            const bevel = ctx.box(hoofW * 0.38, 0.06, 0.15, keratinLight, s * hoofW * 0.28, -1.16, legD * 0.40 + 0.06);
+            leg.add(ctx.rotBox(bevel, [-0.16, 0, 0]));
+        }
+        _addFetlock(leg, { legW, legD, fur, tier }, ctx);
     }
 }
 
 /**
- * Add tiered animal toe pads, claws, and padded paw cuffs to legs.
+ * Pick high-contrast claw color against the paw fur color.
+ * @param {string} pawCol
+ * @param {string} species
+ * @param {VoxelCtx} ctx
+ * @returns {string}
+ */
+function _clawColor(pawCol, species, ctx) {
+    if (species === 'lion') return '#f2ead8';
+    const col = new ctx.THREE.Color(pawCol || '#8a5a2a');
+    const luma = 0.299 * col.r + 0.587 * col.g + 0.114 * col.b;
+    return luma < 0.45 ? '#f2ead8' : '#221c20';
+}
+
+/**
+ * Add unmistakable animal paws & long protruding angled claws replacing the base shoe.
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} spec
  * @param {NormalizedScale} scale
@@ -73,30 +162,30 @@ function _addPaws(limbs, spec, scale, ctx) {
     const c = spec?.colors ?? {};
     const species = String(spec?.species ?? c.species ?? '').toLowerCase();
     const { bz, legW } = scale;
-    const cuffW = legW * 1.08;
-    const cuffD = Math.max(0.8 * bz, legW) + 0.1;
+    const cuffW = legW * 1.06;
+    const cuffD = Math.max(0.8 * bz, legW) + 0.08;
     const legRatio = legW / 0.44;
     const pawCol = c.shoes || c.skin || '#8a5a2a';
-    const outerCol = ctx.darken(pawCol, 0.05);
-    let clawCol = ctx.darken(pawCol, 0.18);
-    if (species === 'lion') clawCol = '#ede4cf';
-    else if (species === 'raccoon') clawCol = '#2a2428';
-    const cuffCol = spec?.zones?.belly || ctx.lighten(pawCol, 0.16);
+    const outerCol = ctx.darken(pawCol, 0.06);
+    const clawCol = _clawColor(pawCol, species, ctx);
+    const cuffCol = spec?.zones?.belly || ctx.lighten(pawCol, 0.14);
 
     for (const leg of [limbs?.legL, limbs?.legR]) {
         if (!leg) continue;
-        leg.add(ctx.box(0.13 * legRatio, 0.16, 0.12, pawCol, 0, -1.316, 0.405));
-        leg.add(ctx.box(0.12 * legRatio, 0.14, 0.1, outerCol, -0.16 * legRatio, -1.324, 0.39));
-        leg.add(ctx.box(0.12 * legRatio, 0.14, 0.1, outerCol, 0.16 * legRatio, -1.324, 0.39));
-        leg.add(ctx.box(0.06 * legRatio, 0.06, 0.04, clawCol, 0, -1.355, 0.465));
-        leg.add(ctx.box(0.055 * legRatio, 0.055, 0.04, clawCol, -0.16 * legRatio, -1.355, 0.445));
-        leg.add(ctx.box(0.055 * legRatio, 0.055, 0.04, clawCol, 0.16 * legRatio, -1.355, 0.445));
-        leg.add(ctx.box(cuffW, 0.18, cuffD, cuffCol, 0, -1.08, 0.01));
+        _hideBaseShoe(leg);
+        leg.add(ctx.box(legW * 1.04, 0.20, 0.56, pawCol, 0, -1.295, 0.02));
+        leg.add(ctx.box(0.14 * legRatio, 0.15, 0.14, pawCol, 0, -1.315, 0.34));
+        leg.add(ctx.box(0.13 * legRatio, 0.14, 0.13, outerCol, -0.17 * legRatio, -1.32, 0.31));
+        leg.add(ctx.box(0.13 * legRatio, 0.14, 0.13, outerCol,  0.17 * legRatio, -1.32, 0.31));
+        leg.add(ctx.rotBox(ctx.box(0.075 * legRatio, 0.10, 0.18, clawCol, 0, -1.31, 0.44), [0.38, 0, 0]));
+        leg.add(ctx.rotBox(ctx.box(0.070 * legRatio, 0.095, 0.17, clawCol, -0.17 * legRatio, -1.315, 0.41), [0.38, 0, 0]));
+        leg.add(ctx.rotBox(ctx.box(0.070 * legRatio, 0.095, 0.17, clawCol,  0.17 * legRatio, -1.315, 0.41), [0.38, 0, 0]));
+        leg.add(ctx.box(cuffW, 0.15, cuffD, cuffCol, 0, -1.07, 0.01));
     }
 }
 
 /**
- * Add clawed feline/raccoon hand paws & wrist fur tufts when humanoid gloves are skipped.
+ * Add clawed feline/raccoon/clawed hand paws & wrist fur cuffs when humanoid gloves are skipped.
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} spec
  * @param {NormalizedScale} scale
@@ -108,17 +197,41 @@ export function addHandPaws(limbs, spec, scale, ctx) {
     const { armW } = scale;
     const armRatio = armW / 0.5;
     const furCol = spec?.zones?.belly || ctx.lighten(c.skin || '#8a5a2a', 0.14);
-    const clawCol = species === 'lion' ? '#ede4cf' : '#2a2428';
-    const clawZ = 0.03 + armW * 0.36;
-    const clawSpread = 0.12 * armRatio;
+    const clawCol = _clawColor(c.skin || '#8a5a2a', species, ctx);
+    const clawZ = 0.04 + armW * 0.38;
+    const clawSpread = 0.125 * armRatio;
 
     for (const [arm, side] of [[limbs?.armL, -1], [limbs?.armR, 1]]) {
         if (!arm) continue;
         arm.add(ctx.box(armW + 0.08, 0.09, armW + 0.08, furCol, 0, -0.84, 0));
         const handX = side * 0.06;
-        arm.add(ctx.rotBox(ctx.box(0.06 * armRatio, 0.11, 0.06 * armRatio, clawCol, handX, -1.21, clawZ), [0.16, 0, 0]));
-        arm.add(ctx.rotBox(ctx.box(0.055 * armRatio, 0.1, 0.055 * armRatio, clawCol, handX - clawSpread, -1.2, clawZ - 0.015), [0.16, 0, 0]));
-        arm.add(ctx.rotBox(ctx.box(0.055 * armRatio, 0.1, 0.055 * armRatio, clawCol, handX + clawSpread, -1.2, clawZ - 0.015), [0.16, 0, 0]));
+        arm.add(ctx.rotBox(ctx.box(0.07 * armRatio, 0.15, 0.08 * armRatio, clawCol, handX, -1.22, clawZ), [0.28, 0, 0]));
+        arm.add(ctx.rotBox(ctx.box(0.065 * armRatio, 0.14, 0.075 * armRatio, clawCol, handX - clawSpread, -1.21, clawZ - 0.015), [0.28, 0, 0]));
+        arm.add(ctx.rotBox(ctx.box(0.065 * armRatio, 0.14, 0.075 * armRatio, clawCol, handX + clawSpread, -1.21, clawZ - 0.015), [0.28, 0, 0]));
+    }
+}
+
+/**
+ * Expose bare skin-colored ankles, flat bare feet, and clearly separated big-toe
+ * + outer-toe blocks replacing the base shoe.
+ * @param {CharacterLimbs} limbs
+ * @param {Record<string, any>} spec
+ * @param {NormalizedScale} scale
+ * @param {VoxelCtx} ctx
+ */
+function _addBarefoot(limbs, spec, scale, ctx) {
+    const c = spec?.colors ?? {};
+    const { bz, legW } = scale;
+    const skinCol = c.skin || '#e0a878';
+    const toeCol = ctx.darken(skinCol, 0.06);
+
+    for (const [leg, side] of [[limbs?.legL, -1], [limbs?.legR, 1]]) {
+        if (!leg) continue;
+        _hideBaseShoe(leg);
+        leg.add(ctx.box(legW * 0.86, 0.18, 0.72 * bz, skinCol, 0, -1.19, -0.02));
+        leg.add(ctx.box(legW * 0.94, 0.13, 0.62, skinCol, 0, -1.325, 0.06));
+        leg.add(ctx.box(legW * 0.30, 0.11, 0.14, toeCol, -side * legW * 0.28, -1.335, 0.40));
+        leg.add(ctx.box(legW * 0.44, 0.10, 0.12, toeCol,  side * legW * 0.20, -1.340, 0.39));
     }
 }
 
@@ -169,8 +282,12 @@ export function addFootwear(limbs, spec, scale, ctx) {
         _addHooves(limbs, spec, scale, ctx);
         return;
     }
-    if (shoesStyle === 'paws' || shoesStyle.includes('paw') || (!shoesStyle && isPawSpecies)) {
+    if (shoesStyle === 'paws' || shoesStyle.includes('paw') || shoesStyle.includes('claw') || (!shoesStyle && isPawSpecies)) {
         _addPaws(limbs, spec, scale, ctx);
+        return;
+    }
+    if (shoesStyle === 'barefoot' || shoesStyle === 'bare' || shoesStyle.includes('bare')) {
+        _addBarefoot(limbs, spec, scale, ctx);
         return;
     }
     if (tier === 'minimum') return;

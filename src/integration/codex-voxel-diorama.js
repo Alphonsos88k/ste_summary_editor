@@ -5,6 +5,7 @@
  * floating motes.
  */
 
+import { stageIsBright } from './codex-voxel-stage.js';
 import { addAutumnDiorama, addBasePlate, addCastleDiorama, addCaveDiorama, addCloudsDiorama, addDungeonDiorama, addForestDiorama, addLakeDiorama, addThemedGenericDiorama, dioramaColors, isSkyOnlyElement } from './codex-voxel-diorama-scenes.js';
 
 /** @typedef {import('./codex-voxel-outfit-kit.js').VoxelCtx} VoxelCtx */
@@ -109,7 +110,7 @@ function _addAmbientFloatingMotes(group, names, ctx, stageRefs) {
         const col = theme.cols[i % theme.cols.length];
         const raw = theme.flat
             ? ctx.box(0.11, 0.035, 0.09, col, x, y, z)
-            : ctx.glowBox(0.075, 0.075, 0.075, col, x, y, z, { intensity: 1.25 });
+            : ctx.glowBox(0.075, 0.075, 0.075, col, x, y, z, { intensity: 1.25, halo: true });
         const mote = ctx.rotBox(raw, [0.28, i * 0.8, 0.22]);
         group.add(mote);
         stageRefs?.animatedMeshes?.push({ mesh: mote, baseY: y, phase: i * 1.05 });
@@ -158,6 +159,31 @@ export function buildDioramaBackdrop(spec, ctx, stageRefs) {
     if (tier === 'high') {
         _addAmbientFloatingMotes(group, names, ctx, stageRefs);
     }
+    _softenScenery(group, stageIsBright(spec?.lighting ?? 'standard'));
 
     return group;
+}
+
+const _SOFT_HSL = { h: 0, s: 0, l: 0 };
+
+/**
+ * Pastel pass over the diorama so it frames the character instead of
+ * competing with it: desaturate and lift dark tones toward a soft mid-light
+ * (the "mini creative outlook" look) — strongly on bright stages, gently on
+ * dark ones. Emissive props keep their glow colour.
+ * @param {any} group
+ * @param {boolean} bright
+ */
+function _softenScenery(group, bright) {
+    const target = bright ? 0.64 : 0.36;
+    const lift = bright ? 0.38 : 0.14;
+    const sat = bright ? 0.7 : 0.82;
+    group.traverse(obj => {
+        const mat = obj.material;
+        if (!obj.isMesh || !mat?.color) return;
+        if (mat.emissive && mat.emissive.getHex() !== 0) return;
+        mat.color.getHSL(_SOFT_HSL);
+        const l = _SOFT_HSL.l + (target - _SOFT_HSL.l) * lift;
+        mat.color.setHSL(_SOFT_HSL.h, _SOFT_HSL.s * sat, Math.min(0.86, l));
+    });
 }

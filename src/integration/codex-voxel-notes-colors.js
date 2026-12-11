@@ -49,17 +49,17 @@ function _resolveNoteColor(mod, word) {
 }
 
 const _COLOR_SLOT_MAP = {
-    skin: 'skin', fur: 'skin', scale: 'skin', scales: 'skin',
-    hair: 'hair', mane: 'hair', beard: 'hair',
-    eye: 'eye', eyes: 'eye',
-    shirt: 'shirt', hoodie: 'shirt', tunic: 'shirt',
+    skin: 'skin', skinned: 'skin', fur: 'skin', furred: 'skin', scale: 'skin', scales: 'skin', scaled: 'skin',
+    hair: 'hair', haired: 'hair', mane: 'hair', beard: 'hair', bearded: 'hair', mohawk: 'hair', braids: 'hair',
+    eye: 'eye', eyes: 'eye', eyed: 'eye',
+    shirt: 'shirt', hoodie: 'shirt', tunic: 'shirt', robe: 'shirt', robes: 'shirt', dress: 'shirt', top: 'shirt', vest: 'shirt',
     jacket: 'jacket', coat: 'jacket',
     armor: 'armor', armour: 'armor',
-    pants: 'pants', trousers: 'pants',
+    pants: 'pants', trousers: 'pants', jeans: 'pants', leggings: 'pants', skirt: 'pants', shorts: 'pants',
     shoes: 'shoes', shoe: 'shoes', boots: 'shoes', boot: 'shoes',
     sneakers: 'shoes', sneaker: 'shoes', hooves: 'shoes', hoof: 'shoes',
     paws: 'shoes', paw: 'shoes',
-    hood: 'hood', cowl: 'hood',
+    hood: 'hood', hoods: 'hood', cowl: 'hood',
     cape: 'accent', cloak: 'accent', scarf: 'accent',
 };
 
@@ -67,12 +67,24 @@ const _ACC_COLOR_SLOT_MAP = {
     tail: 'tail',
     wing: 'wings', wings: 'wings',
     horn: 'horns', horns: 'horns',
+    hat: 'hat', hats: 'hat',
 };
 
 const _COLOR_MODIFIERS = new Set(['dark', 'deep', 'light', 'bright', 'pale']);
 
+/** Recolour whichever hat the notes produced (witch hat or plain hat). */
+function _recolorHats(out, hex) {
+    for (const a of out.accessories) {
+        if (typeof a === 'object' && ['witch_hat', 'hat'].includes(accessoryType(a).toLowerCase())) a.color = hex;
+    }
+}
+
 function _applySlotColor(out, rawSlot, hex, noteAdded) {
     const accType = _ACC_COLOR_SLOT_MAP[rawSlot];
+    if (accType === 'hat') {
+        _recolorHats(out, hex);
+        return;
+    }
     if (accType) {
         const hit = out.accessories.find(a => accessoryType(a).toLowerCase() === accType);
         if (hit && typeof hit === 'object') hit.color = hex;
@@ -91,25 +103,41 @@ function _applySlotColor(out, rawSlot, hex, noteAdded) {
     }
 }
 
-function _extractColorMod(tokens, idx) {
-    if (idx < 2) return '';
-    return _COLOR_MODIFIERS.has(tokens[idx - 2]) ? tokens[idx - 2] : '';
+const _NO_SKIP = new Set(['and', 'with', 'or', 'but', 'a', 'an', 'the', 'no', 'has', 'have', 'is']);
+
+/**
+ * Colour for the slot word at tokens[i]: the word right before it, or one
+ * word further back when a single descriptive word sits in between
+ * ("purple witch hat", "white wolf tail", "black leather boots").
+ */
+function _colorBefore(tokens, i) {
+    for (const back of [1, 2]) {
+        const j = i - back;
+        if (j < 0) return null;
+        const mod = j >= 1 && _COLOR_MODIFIERS.has(tokens[j - 1]) ? tokens[j - 1] : '';
+        const hex = _resolveNoteColor(mod, tokens[j]);
+        if (hex) return hex;
+        const between = tokens[j];
+        if (_NO_SKIP.has(between) || _COLOR_SLOT_MAP[between] || _ACC_COLOR_SLOT_MAP[between]) return null;
+    }
+    return null;
 }
 
 function _applyTokenColorAt(out, tokens, i, noteAdded) {
     const tok = tokens[i];
     if (tok === 'hooded') {
-        const hex = _resolveNoteColor(_extractColorMod(tokens, i), tokens[i - 1]);
+        const hex = _colorBefore(tokens, i);
         if (hex) out.colors.hood = hex;
         return;
     }
     if (!_COLOR_SLOT_MAP[tok] && !_ACC_COLOR_SLOT_MAP[tok]) return;
-    const hex = _resolveNoteColor(_extractColorMod(tokens, i), tokens[i - 1]);
+    const hex = _colorBefore(tokens, i);
     if (hex) _applySlotColor(out, tok, hex, noteAdded);
 }
 
 export function applyColorWordNotes(out, text, noteAdded) {
-    const tokens = text.match(/#[0-9a-f]{3,6}|[a-z0-9]+/g) ?? [];
+    // `no_red` style negations stay one token, so "no red wings" adds nothing
+    const tokens = text.match(/#[0-9a-f]{3,6}|[a-z0-9_]+/g) ?? [];
     for (let i = 1; i < tokens.length; i++) {
         _applyTokenColorAt(out, tokens, i, noteAdded);
     }
