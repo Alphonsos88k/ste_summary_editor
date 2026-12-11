@@ -28,11 +28,15 @@
                 <img class="se-cx-avatar" id="se-cx-avatar" src="" alt="" />
             </div>
             <div class="se-cx-voxel-ctrls">
-                <button class="se-cx-vctl" id="se-cx-vctl-front" title="Reset camera angle" disabled>&#9673;</button>
-                <button class="se-cx-vctl" id="se-cx-vctl-spin"  title="Toggle auto-spin" disabled>&#10227;</button>
-                <button class="se-cx-vctl" id="se-cx-vctl-regen" title="Generate 3D figurine" disabled>&#10022;</button>
-                <button class="se-cx-vctl" id="se-cx-vctl-quick" title="Sync appearance notes from biography (requires Appearance &amp; Personality)" disabled>&#9889;</button>
-                <button class="se-cx-vctl" id="se-cx-vctl-fit"   title="Fit to view" disabled>&#8857;</button>
+                <div class="se-cx-voxel-ctrls-top">
+                    <button class="se-cx-vctl" id="se-cx-vctl-front" title="Reset camera angle" disabled>&#9673;</button>
+                    <button class="se-cx-vctl" id="se-cx-vctl-spin"  title="Toggle auto-spin" disabled>&#10227;</button>
+                    <button class="se-cx-vctl" id="se-cx-vctl-fit"   title="Fit to view" disabled>&#8857;</button>
+                </div>
+                <div class="se-cx-voxel-ctrls-bottom">
+                    <button class="se-cx-vctl" id="se-cx-vctl-regen" title="Generate 3D figurine" disabled>&#10022;</button>
+                    <button class="se-cx-vctl" id="se-cx-vctl-quick" title="Sync appearance notes from biography (requires Appearance &amp; Personality)" disabled>&#9889;</button>
+                </div>
             </div>
         </div>
 
@@ -56,9 +60,9 @@
             <div class="se-cx-tier-row">
                 <span class="se-cx-field-lbl">Detail</span>
                 <div class="se-cx-tier-btns">
-                    <button class="se-cx-tier-btn active" data-tier="minimum">Min</button>
+                    <button class="se-cx-tier-btn"        data-tier="minimum">Min</button>
                     <button class="se-cx-tier-btn"        data-tier="medium">Med</button>
-                    <button class="se-cx-tier-btn"        data-tier="high">High</button>
+                    <button class="se-cx-tier-btn active" data-tier="high">High</button>
                 </div>
             </div>
         </div>

@@ -25,9 +25,11 @@ let _charGroup     = null;
 let _backdropGroup = null;
 let _animId        = null;
 let _autoSpin      = false;
+let _charBaseY     = _CHAR_BASE_Y;
 const _drag        = { active: false, lastX: 0 };
 let _container     = null;
 let _lightAmb      = null;
+let _lightHemi     = null;
 let _lightDir      = null;
 let _lightFill     = null;
 let _lightTop      = null;
@@ -79,6 +81,7 @@ export async function initVoxel(container, spec) {
     _setCamera('front');
 
     _lightAmb  = new THREE.AmbientLight(0xffffff, 0.15);
+    _lightHemi = new THREE.HemisphereLight(0xfff5e4, 0x6e5644, 0.58);
     _lightDir  = new THREE.DirectionalLight(0xffffff, 1.2);
     _lightFill = new THREE.DirectionalLight(0x8888ff, 0.3);
     // _lightTop doubles as the RIM light — behind and above the character,
@@ -88,6 +91,7 @@ export async function initVoxel(container, spec) {
     _lightFill.position.set(-3, 1, -2);
     _lightTop.position.set(-1.5, 5, -6);
     _scene.add(_lightAmb);
+    _scene.add(_lightHemi);
     _scene.add(_lightDir);
     _scene.add(_lightFill);
     _scene.add(_lightTop);
@@ -105,7 +109,8 @@ export async function initVoxel(container, spec) {
     _renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
     _lightDir.castShadow = true;
     _lightDir.shadow.mapSize.set(2048, 2048);
-    _lightDir.shadow.bias = -0.0005;
+    _lightDir.shadow.bias = -0.0015;
+    _lightDir.shadow.normalBias = 0.035;
     const shCam = _lightDir.shadow.camera;
     shCam.near = 1; shCam.far = 25;
     shCam.left = -7; shCam.right = 7; shCam.top = 9; shCam.bottom = -3;
@@ -120,7 +125,7 @@ export async function initVoxel(container, spec) {
     _backdropGroup = buildDioramaBackdrop(activeSpec, _ctx(), _stageRefs);
     _scene.add(_charGroup);
     _scene.add(_backdropGroup);
-    applyCharacterPose(_charGroup, _limbs, activeSpec, Date.now() * 0.001, _CHAR_BASE_Y);
+    applyCharacterPose(_charGroup, _limbs, activeSpec, Date.now() * 0.001, _charBaseY);
 
     // After builds so stage visibility rules (grid/shadow) apply
     _applyLighting(activeSpec?.lighting ?? 'standard');
@@ -152,9 +157,11 @@ export function disposeVoxel() {
     _scene         = null;
     _camera        = null;
     _lightAmb   = null;
+    _lightHemi  = null;
     _lightDir   = null;
     _lightFill  = null;
     _lightTop   = null;
+    _charBaseY  = _CHAR_BASE_Y;
     _glowDisc      = null;
     _shadowDisc    = null;
     _shadowCatcher = null;
@@ -182,7 +189,7 @@ export function setVoxelSpec(spec) {
     _backdropGroup = buildDioramaBackdrop(activeSpec, _ctx(), _stageRefs);
     _scene.add(_charGroup);
     _scene.add(_backdropGroup);
-    applyCharacterPose(_charGroup, _limbs, activeSpec, Date.now() * 0.001, _CHAR_BASE_Y);
+    applyCharacterPose(_charGroup, _limbs, activeSpec, Date.now() * 0.001, _charBaseY);
     // After builds so stage visibility rules apply to the fresh grid
     _applyLighting(activeSpec?.lighting ?? 'standard');
 }
@@ -190,7 +197,7 @@ export function setVoxelSpec(spec) {
 export function setPose(pose) {
     if (!_currentSpec) return;
     _currentSpec = { ..._currentSpec, pose: pose || 'hero' };
-    if (_charGroup) applyCharacterPose(_charGroup, _limbs, _currentSpec, Date.now() * 0.001, _CHAR_BASE_Y);
+    if (_charGroup) applyCharacterPose(_charGroup, _limbs, _currentSpec, Date.now() * 0.001, _charBaseY);
 }
 
 export function setView(type) { _setCamera(type); }
@@ -237,7 +244,7 @@ function _loop() {
     const t = Date.now() * 0.001;
     if (_charGroup) {
         if (_autoSpin) _charGroup.rotation.y += 0.008;
-        applyCharacterPose(_charGroup, _limbs, _currentSpec, t, _CHAR_BASE_Y);
+        applyCharacterPose(_charGroup, _limbs, _currentSpec, t, _charBaseY);
     }
     for (const item of _stageRefs.animatedMeshes) {
         if (!item?.mesh) continue;
@@ -255,16 +262,15 @@ function _loop() {
 // bright:true → contact shadow + hidden grid; false → additive glow pool.
 
 const _STAGES = {
-    //                       bg        amb               dir (key)                   fill                         rim               glow
-    // Bright stages: fill light comes from the FRONT (camera side) so the
-    // character face never falls into shadow — even, glowing illumination
-    bright_warm:  { bright: true,  bg: 0xefe4d0, amb: [0xffffff, 1.0], dir: [0xfff0da, 1.3, [ 3, 6, 5]], fill: [0xffeedd, 0.5, [-2, 2, 5]], rim: [0xffb060, 0.8], glow: 0xfff6e8 },
-    bright_cool:  { bright: true,  bg: 0x9fc4e8, amb: [0xf0f6ff, 1.0], dir: [0xffffff, 1.3, [ 3, 6, 5]], fill: [0xe8f2ff, 0.5, [-2, 2, 5]], rim: [0x6fa8ff, 0.9], glow: 0xeaf4ff },
-    bright_green: { bright: true,  bg: 0x9ed49a, amb: [0xf0fff0, 1.0], dir: [0xfffbe8, 1.3, [ 3, 6, 5]], fill: [0xf0ffe8, 0.5, [-2, 2, 5]], rim: [0x60cc70, 0.9], glow: 0xeeffe8 },
-    bright_pink:  { bright: true,  bg: 0xe4bcc8, amb: [0xfff4f6, 1.0], dir: [0xfff2ea, 1.3, [ 3, 6, 5]], fill: [0xfff0f4, 0.5, [-2, 2, 5]], rim: [0xe07898, 0.9], glow: 0xffeef2 },
-    bright_amber: { bright: true,  bg: 0xf0d488, amb: [0xfff8e0, 1.0], dir: [0xffe8b0, 1.35,[ 2, 6, 4]], fill: [0xfff0d0, 0.5, [-2, 2, 5]], rim: [0xff9930, 0.9], glow: 0xfff4d8 },
-    dark:         { bright: false, bg: 0x06060c, amb: [0x222233, 0.25], dir: [0xfff4e0, 1.7,  [ 5, 8, 3]], fill: [0x2a34aa, 0.35, [-3, 1.5, 4]], rim: [0x4466ff, 1.8], glow: 0x2a2a5a },
-    eerie:        { bright: false, bg: 0x040a04, amb: [0x113311, 0.25], dir: [0x66ff99, 1.0,  [ 1, 6, 2]], fill: [0x441a66, 0.45, [-2.5, 1.5, 4]], rim: [0x33ff88, 1.5], glow: 0x1a4a2a },
+    //                       bg        amb                 hemi                                 dir (key)                   fill                         rim               glow
+    // Bright stages: soft cream sky / warm earth hemisphere bounce + balanced ambient so highlights stay crisp and sculpted
+    bright_warm:  { bright: true,  bg: 0xefe4d0, amb: [0xfff8ee, 0.55], hemi: [0xfff5e4, 0x6e5644, 0.58], dir: [0xfff0da, 1.28, [ 3, 6, 5]], fill: [0xffeedd, 0.44, [-2, 2, 5]], rim: [0xffb060, 0.78], glow: 0xfff6e8 },
+    bright_cool:  { bright: true,  bg: 0x9fc4e8, amb: [0xf0f6ff, 0.55], hemi: [0xf4f8ff, 0x626472, 0.58], dir: [0xffffff, 1.28, [ 3, 6, 5]], fill: [0xe8f2ff, 0.44, [-2, 2, 5]], rim: [0x6fa8ff, 0.85], glow: 0xeaf4ff },
+    bright_green: { bright: true,  bg: 0x9ed49a, amb: [0xf2fff0, 0.55], hemi: [0xfff6e8, 0x5c6648, 0.58], dir: [0xfffbe8, 1.28, [ 3, 6, 5]], fill: [0xf0ffe8, 0.44, [-2, 2, 5]], rim: [0x60cc70, 0.85], glow: 0xeeffe8 },
+    bright_pink:  { bright: true,  bg: 0xe4bcc8, amb: [0xfff4f6, 0.55], hemi: [0xfff4f2, 0x70545a, 0.58], dir: [0xfff2ea, 1.28, [ 3, 6, 5]], fill: [0xfff0f4, 0.44, [-2, 2, 5]], rim: [0xe07898, 0.85], glow: 0xffeef2 },
+    bright_amber: { bright: true,  bg: 0xf0d488, amb: [0xfff8e0, 0.55], hemi: [0xfff5e0, 0x6e543c, 0.58], dir: [0xffe8b0, 1.30, [ 2, 6, 4]], fill: [0xfff0d0, 0.44, [-2, 2, 5]], rim: [0xff9930, 0.85], glow: 0xfff4d8 },
+    dark:         { bright: false, bg: 0x06060c, amb: [0x222233, 0.18], hemi: [0x445588, 0x1a141e, 0.22], dir: [0xfff4e0, 1.65, [ 5, 8, 3]], fill: [0x2a34aa, 0.35, [-3, 1.5, 4]], rim: [0x4466ff, 1.8], glow: 0x2a2a5a },
+    eerie:        { bright: false, bg: 0x040a04, amb: [0x113311, 0.18], hemi: [0x336644, 0x14101a, 0.22], dir: [0x66ff99, 1.0,  [ 1, 6, 2]], fill: [0x441a66, 0.45, [-2.5, 1.5, 4]], rim: [0x33ff88, 1.5], glow: 0x1a4a2a },
 };
 
 // Spec "lighting" value → stage (used when the stage tone setting is 'auto')
@@ -296,6 +302,11 @@ function _applyLighting(mode) {
         _scene.fog = new THREE.Fog(p.bg, 11, 26);
     }
     _lightAmb.color.setHex(p.amb[0]);    _lightAmb.intensity  = p.amb[1];
+    if (_lightHemi && p.hemi) {
+        _lightHemi.color.setHex(p.hemi[0]);
+        _lightHemi.groundColor.setHex(p.hemi[1]);
+        _lightHemi.intensity = p.hemi[2];
+    }
     _lightDir.color.setHex(p.dir[0]);    _lightDir.intensity  = p.dir[1];  _lightDir.position.set(...p.dir[2]);
     _lightFill.color.setHex(p.fill[0]);  _lightFill.intensity = p.fill[1]; _lightFill.position.set(...p.fill[2]);
     if (_lightTop) { _lightTop.color.setHex(p.rim[0]); _lightTop.intensity = p.rim[1]; }
@@ -408,15 +419,51 @@ function _disposeGroup(group) {
     });
 }
 
-// 4-step toon gradient — defined shade bands per face instead of 2-tone mush
+// Smooth 16-stop warm cel/soft gradient — velvety wrap-around shading without harsh plastic bands
 function _toonGradient() {
     if (_toonGrad) return _toonGrad;
-    const data = new Uint8Array([90, 150, 210, 255]);
-    _toonGrad = new THREE.DataTexture(data, 4, 1, THREE.RedFormat);
-    _toonGrad.minFilter = THREE.NearestFilter;
-    _toonGrad.magFilter = THREE.NearestFilter;
+    const data = new Uint8Array([
+        108, 114, 122, 132,
+        145, 160, 174, 188,
+        200, 212, 223, 234,
+        243, 250, 253, 255,
+    ]);
+    _toonGrad = new THREE.DataTexture(data, 16, 1, THREE.RedFormat);
+    _toonGrad.minFilter = THREE.LinearFilter;
+    _toonGrad.magFilter = THREE.LinearFilter;
+    _toonGrad.generateMipmaps = false;
+    _toonGrad.wrapS = THREE.ClampToEdgeWrapping;
+    _toonGrad.wrapT = THREE.ClampToEdgeWrapping;
     _toonGrad.needsUpdate = true;
     return _toonGrad;
+}
+
+// Neutral white 32x32 soft-bevel edge texture (1.00 center -> ~0.93 outer 2px border)
+// Multiplied by material.color on solid _box cubes for sculpted voxel edges without muddying hues
+function _edgeTex() {
+    const key = '__edge_bevel__';
+    if (_texCache.has(key)) return _texCache.get(key);
+    const size = 32;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = size;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = '#f7f7f7';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, size - 2, size - 2);
+    ctx.strokeStyle = '#eeeeee';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, 0.5, size - 1, size - 1);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    _texCache.set(key, tex);
+    return tex;
 }
 
 // ─── Pixel-texture system ("fake voxel") ──────────────────────────────────
@@ -524,40 +571,138 @@ function _shirtTexture(c, tier = 'high') {
     return tex;
 }
 
-// Face texture — eyes, brows, nose, mouth painted as pixels on a noise base.
-// Anthro variants skip nose/mouth (the geometry muzzle carries those).
-function _faceTexture(c, template) {
-    const key = `face|${c.skin}|${c.eye}|${c.hair}|${c.hair_style ?? ''}|${template}`;
+const _EXPRESSIONS = ['smirk', 'grin', 'determined', 'cheerful', 'fierce', 'stoic', 'curious', 'wink'];
+const _EXPRESSION_ALIASES = {
+    happy: 'cheerful', smile: 'cheerful', smiling: 'cheerful', joy: 'cheerful',
+    laugh: 'grin', laughing: 'grin', toothy: 'grin', beaming: 'grin',
+    angry: 'fierce', scowl: 'fierce', furious: 'fierce', snarl: 'fierce',
+    serious: 'stoic', neutral: 'stoic', calm: 'stoic', stern: 'stoic',
+    confident: 'smirk', cocky: 'smirk', sly: 'smirk',
+    focused: 'determined', resolute: 'determined', intense: 'determined',
+    surprised: 'curious', puzzled: 'curious', inquisitive: 'curious',
+    playful: 'wink', winking: 'wink', cheeky: 'wink',
+};
+
+function _resolveExpression(spec, colors, template) {
+    const raw = String(spec?.expression ?? colors?.expression ?? '').toLowerCase().trim();
+    if (_EXPRESSIONS.includes(raw)) return raw;
+    if (_EXPRESSION_ALIASES[raw]) return _EXPRESSION_ALIASES[raw];
+    const seed = String(spec?.seed ?? spec?.name ?? `${colors?.skin ?? ''}|${colors?.hair ?? ''}|${colors?.eye ?? ''}|${template}`);
+    const rnd = _seededRnd(`expr|${seed}`);
+    return _EXPRESSIONS[Math.floor(rnd() * _EXPRESSIONS.length)];
+}
+
+function _paintOneEye(px, eyeX, c, opts) {
+    const { closed, innerBias } = opts;
+    const lashCol = _darken(c.skin, 0.42);
+    if (closed) {
+        px(eyeX + 0.5, 13, 6, 1, lashCol);
+        px(eyeX, 13.5, 1.5, 1, lashCol);
+        px(eyeX + 5.5, 13.5, 1.5, 1, lashCol);
+        px(eyeX + 1.5, 12.5, 4, 0.5, _darken(lashCol, 0.1));
+        return;
+    }
+    const irisX = innerBias > 0 ? eyeX + 2 : eyeX + 1;
+    const irisDark = _darken(c.eye, 0.16);
+    const irisBright = _lighten(c.eye, 0.16);
+    const irisGlow = _lighten(c.eye, 0.28);
+
+    px(eyeX, 10.5, 7, 1, lashCol);
+    px(eyeX, 11, 7, 5, '#faf7f0');
+    px(irisX, 11, 4, 2.5, irisDark);
+    px(irisX, 13.5, 4, 2.5, irisBright);
+    px(irisX + 0.5, 15, 3, 1, irisGlow);
+    px(irisX + 1, 12, 2, 3, '#141016');
+    // Bright specular catchlights — signature MC Dungeons life-sparkle
+    px(irisX + 0.5, 11.5, 1, 1, '#ffffff');
+    px(irisX + 2.5, 14.5, 0.5, 0.5, '#ffffff');
+}
+
+function _paintFaceMouth(px, c, expression) {
+    const lip = '#3e1e16';
+    if (expression === 'grin' || expression === 'cheerful' || expression === 'wink') {
+        px(11.5, 23.5, 9, 3, lip);
+        px(12, 24, 8, 2, '#faf6ee');
+        px(10.5, 23, 1.5, 1, lip);
+        px(20, 23, 1.5, 1, lip);
+        if (expression === 'grin') px(14.5, 25, 3, 1, '#c85a5a');
+        return;
+    }
+    if (expression === 'fierce') {
+        px(11.5, 23.5, 9, 2.5, '#331814');
+        px(12.5, 24, 7, 1.5, '#f5efe4');
+        px(14.5, 24, 0.5, 1.5, '#331814');
+        px(17, 24, 0.5, 1.5, '#331814');
+        px(10.5, 25, 1.5, 1, '#331814');
+        px(20, 25, 1.5, 1, '#331814');
+        return;
+    }
+    if (expression === 'smirk') {
+        px(12, 24.5, 5, 1, lip);
+        px(16.5, 24, 3, 1, lip);
+        px(19, 23.5, 1.5, 1, lip);
+        px(17.5, 24, 1, 0.5, '#f6efe4');
+        return;
+    }
+    if (expression === 'determined') {
+        px(12.5, 24.5, 6, 1, lip);
+        px(18, 24, 1.5, 1, lip);
+        px(13.5, 25.5, 4, 0.5, _darken(c.skin, 0.10));
+        return;
+    }
+    if (expression === 'curious') {
+        px(14.5, 23.5, 3, 2.5, lip);
+        px(15, 24, 2, 1.5, '#682c26');
+        return;
+    }
+    px(12.5, 24.5, 7, 1, lip);
+    px(13.5, 25.5, 5, 0.5, _darken(c.skin, 0.10));
+}
+
+// 64×64 expressive face texture (px helper scales 2× from 32-grid landmarks).
+// Anthro variants skip 2D nose/mouth (carried by the 2-tier 3D muzzle).
+function _faceTexture(c, template, expression = 'smirk') {
+    const expr = _EXPRESSIONS.includes(expression) ? expression : 'smirk';
+    const key = `face64|${c.skin}|${c.eye}|${c.hair}|${c.hair_style ?? ''}|${template}|${expr}`;
     if (_texCache.has(key)) return _texCache.get(key);
-    const size = 32;
-    // Skin is flat — no grain on faces, ever
+    const size = 64;
     const { cv, ctx } = _pixelNoiseCanvas(c.skin, size, key, { coverage: 0 });
-    const px = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
-    // Hairline — top 1/5 of the head cube is painted hair (the voxel hair
-    // attaches onto this base), with stepped fringe notches like an MC skin
+    const px = (x, y, w, h, col) => {
+        ctx.fillStyle = col;
+        ctx.fillRect(Math.round(x * 2), Math.round(y * 2), Math.max(1, Math.round(w * 2)), Math.max(1, Math.round(h * 2)));
+    };
+
     const hairCol = _hairColor(c);
     if ((c.hair_style ?? 'short') !== 'bald') {
-        px(0, 0, size, 6, hairCol);
-        px(2, 6, 5, 2, hairCol);      // fringe notch left
-        px(13, 6, 4, 1, hairCol);     // shallow centre notch
-        px(24, 6, 6, 2, hairCol);     // fringe notch right
+        px(0, 0, 32, 6, hairCol);
+        px(2, 6, 5, 2, hairCol);
+        px(13, 6, 4, 1, hairCol);
+        px(24, 6, 6, 2, hairCol);
     }
-    // Brows
-    px(6, 8, 7, 2, hairCol);
-    px(19, 8, 7, 2, hairCol);
-    // Eyes: sclera → iris → pupil, inner-biased
-    px(6, 11, 7, 5, '#f8f6ef');
-    px(19, 11, 7, 5, '#f8f6ef');
-    px(8, 11, 3, 5, c.eye);
-    px(21, 11, 3, 5, c.eye);
-    px(9, 12, 2, 3, '#141210');
-    px(21, 12, 2, 3, '#141210');
+
+    // Subtle brow backing behind 3D eyebrow blocks
+    const browY = expr === 'fierce' ? 8.5 : 8;
+    px(6, expr === 'curious' ? 7 : browY, 7, 1.5, hairCol);
+    px(19, browY, 7, 1.5, hairCol);
+
+    // Expressive eyes with 2-tone iris, upper lashes, and specular highlights
+    _paintOneEye(px, 6, c, { closed: false, innerBias: 1 });
+    _paintOneEye(px, 19, c, { closed: expr === 'wink', innerBias: -1 });
+
+    // Soft rose/warm cheek blush
+    const blushAmt = expr === 'fierce' || expr === 'stoic' ? 0.12 : 0.25;
+    const blushCol = _mixColor(c.skin, '#e86870', blushAmt);
+    px(4.5, 16.5, 4, 1.5, blushCol);
+    px(23.5, 16.5, 4, 1.5, blushCol);
+
     if (template !== 'anthro_biped') {
-        px(14, 16, 4, 5, _darken(c.skin, 0.07));           // nose
-        px(14, 20, 1, 1, _darken(c.skin, 0.16));           // nostril hint
-        px(17, 20, 1, 1, _darken(c.skin, 0.16));
-        px(12, 24, 8, 2, '#4a2a20');                        // mouth
+        px(14.5, 16.5, 3, 4, _darken(c.skin, 0.06));
+        px(15, 17, 2, 2.5, _lighten(c.skin, 0.04));
+        px(14.5, 20, 0.5, 0.5, _darken(c.skin, 0.16));
+        px(17, 20, 0.5, 0.5, _darken(c.skin, 0.16));
+        _paintFaceMouth(px, c, expr);
     }
+
     const tex = _canvasToTexture(cv);
     _texCache.set(key, tex);
     return tex;
@@ -584,11 +729,21 @@ function _rotBox(mesh, rot) {
 function _box(w, h, d, color, x, y, z) {
     const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(w, h, d),
-        new THREE.MeshToonMaterial({ color: new THREE.Color(color), gradientMap: _toonGradient() })
+        new THREE.MeshToonMaterial({
+            color:       new THREE.Color(color),
+            map:         _edgeTex(),
+            gradientMap: _toonGradient(),
+        })
     );
     mesh.castShadow    = true;
     mesh.receiveShadow = true;
     mesh.position.set(x, y, z);
+    return mesh;
+}
+
+function _noShadowBox(w, h, d, color, x, y, z) {
+    const mesh = _box(w, h, d, color, x, y, z);
+    mesh.castShadow = false;
     return mesh;
 }
 
@@ -625,6 +780,7 @@ function _ctx() {
     return {
         THREE,
         box:          _box,
+        noShadowBox:  _noShadowBox,
         rotBox:       _rotBox,
         boxes:        _boxes,
         glowBox:      _glowBox,
@@ -663,45 +819,463 @@ function _accScale(a) {
     return ({ small: 0.72, medium: 1, large: 1.35 })[a?.size] ?? 1;
 }
 
-// ─── Default spec ─────────────────────────────────────────────────────────
+// ─── Curated showcase archetype roster ────────────────────────────────────
 
-function _defaultSpec() {
-    return {
-        // Stylised mascot default — clean MC-figurine look (target ref):
-        // cyan shirt, purple pants, brown hair, green eyes, 3D buckled belt
+const _SHOWCASE_ARCHETYPES = [
+    {
+        name:       'Woodland Bearded Explorer',
+        template:   'humanoid',
+        tier:       'high',
+        build:      'muscular',
+        proportion: 'standard',
+        pose:       'hero',
+        expression: 'smirk',
+        colors: {
+            skin:          '#eab580',
+            hair:          '#7a4622',
+            hair_style:    'short',
+            facial_hair:   'full_beard',
+            eye:           '#3ca858',
+            shirt:         '#3b7a4a',
+            shirt_pattern: '',
+            pattern_color: '#d8b040',
+            outfit_style:  'open_jacket',
+            jacket:        '#6e4726',
+            pants:         '#4b4238',
+            shoes:         '#3e2412',
+            shoes_style:   'boots',
+            accent:        '#d8a438',
+        },
+        tattoos:     [],
+        accessories: [
+            { type: 'cape',    color: '#b83a28', size: 'medium' },
+            { type: 'belt',    color: '#4a2a12', size: 'medium' },
+            { type: 'lantern', color: '#e69d2c', size: 'medium', position: 'left_hand' },
+            { type: 'sword',   color: '#d8a438', size: 'medium', position: 'right_hand' },
+        ],
+        zones:    {},
+        lighting: 'standard',
+        backdrop: ['forest'],
+    },
+    {
+        name:       'Autumn Moose Lumberjack',
+        template:   'anthro_biped',
+        tier:       'high',
+        build:      'stocky',
+        proportion: 'standard',
+        pose:       'relaxed',
+        expression: 'cheerful',
+        colors: {
+            skin:          '#7a4b2a',
+            hair:          '#5c361a',
+            hair_style:    'short',
+            facial_hair:   '',
+            eye:           '#d88828',
+            shirt:         '#c83228',
+            shirt_pattern: 'plaid',
+            pattern_color: '#2c1e1c',
+            outfit_style:  'suspenders',
+            suspenders:    '#4a2e18',
+            pants:         '#385478',
+            shoes:         '#2a1a10',
+            shoes_style:   'hooves',
+            accent:        '#d89830',
+        },
+        tattoos:     [],
+        accessories: [
+            { type: 'antlers', color: '#c8a66e', size: 'large' },
+            { type: 'belt',    color: '#4a2a10', size: 'medium' },
+            { type: 'tail',    color: '#6e4222', size: 'small' },
+            { type: 'woodaxe', color: '#d8a438', size: 'medium', position: 'right_hand' },
+        ],
+        zones: {
+            belly:     '#d8b68a',
+            face_mask: '#8c5a34',
+            ear_inner: '#cfa078',
+        },
+        lighting: 'warm',
+        backdrop: ['autumn'],
+    },
+    {
+        name:       'Dungeons Redstone Hero',
         template:   'humanoid',
         tier:       'high',
         build:      'medium',
         proportion: 'standard',
-        pose:       'hero',
+        pose:       'action',
+        expression: 'determined',
         colors: {
-            skin:         '#e8b478',
-            hair:         '#6b4423',
-            hair_style:   'short',
-            facial_hair:  '',
-            eye:          '#2e9e4f',
-            shirt:        '#35b3cc',
-            outfit_style: '',
-            pants:        '#6a4a9a',
-            shoes:        '#4a2c14',
-            shoes_style:  '',
-            accent:       '#b8b8b8',
+            skin:          '#f0b984',
+            hair:          '#3e2a20',
+            hair_style:    'spiky',
+            facial_hair:   'stubble',
+            eye:           '#38b6ff',
+            shirt:         '#3b5898',
+            shirt_pattern: '',
+            pattern_color: '#d8b040',
+            outfit_style:  'armor',
+            armor:         '#8a94a6',
+            pants:         '#3a3e54',
+            shoes:         '#4c2c18',
+            shoes_style:   'boots',
+            accent:        '#e8384a',
         },
         tattoos:     [],
         accessories: [
-            { type: 'belt', color: '#4a2a10', size: 'small' },
+            { type: 'cape',         color: '#b82438', size: 'medium' },
+            { type: 'shoulder_pad', color: '#7b8598', size: 'medium' },
+            { type: 'belt',         color: '#4e2c14', size: 'medium' },
+            { type: 'sword',        color: '#ff4858', size: 'medium', position: 'right_hand' },
+            { type: 'shield',       color: '#3c68b8', size: 'medium', position: 'left_hand' },
         ],
-        zones:       {},
-        lighting:    'standard',
-        backdrop:    [],
+        zones:    {},
+        lighting: 'dramatic',
+        backdrop: ['dungeon'],
+    },
+    {
+        name:       'Valkyrie Sky Paladin',
+        template:   'humanoid',
+        tier:       'high',
+        build:      'slim',
+        proportion: 'standard',
+        pose:       'floating',
+        expression: 'cheerful',
+        colors: {
+            skin:          '#f5c69c',
+            hair:          '#e6b84c',
+            hair_style:    'flowing',
+            facial_hair:   '',
+            eye:           '#58c8f0',
+            shirt:         '#eaf0fa',
+            shirt_pattern: '',
+            pattern_color: '#e6b840',
+            outfit_style:  'tunic',
+            pants:         '#4e6ca8',
+            shoes:         '#d6b248',
+            shoes_style:   'boots',
+            accent:        '#f0c248',
+        },
+        tattoos:     [],
+        accessories: [
+            { type: 'wings', style: 'angel',    color: '#faf4e6', size: 'large' },
+            { type: 'wings', style: 'valkyrie', color: '#f5d268', size: 'medium', position: 'head_top' },
+            { type: 'crown', color: '#f0c040',  size: 'medium' },
+            { type: 'belt',  color: '#8c6424',  size: 'small' },
+            { type: 'staff', color: '#5cc8ff',  size: 'medium', position: 'right_hand' },
+        ],
+        zones:    {},
+        lighting: 'cool',
+        backdrop: ['clouds', 'castle'],
+    },
+];
+
+const _RAND_POSES = ['hero', 'action', 'floating', 'relaxed'];
+const _RAND_HAIR_STYLES = ['short', 'curly', 'wavy', 'spiky', 'long', 'flowing', 'ponytail', 'bun'];
+const _RAND_LIGHTING = ['standard', 'warm', 'cool', 'dramatic'];
+const _RAND_ACCENTS = ['#d8a438', '#e84855', '#3bc4a8', '#5299e8', '#e88a28', '#a064e8'];
+
+let _randCounter   = 0;
+let _lastRandomIdx = -1;
+
+function _cloneSpec(spec) {
+    const base = spec ?? _SHOWCASE_ARCHETYPES[0];
+    const defColors = _SHOWCASE_ARCHETYPES[0].colors;
+    return {
+        ...base,
+        colors:      { ...defColors, ...(base.colors ?? {}) },
+        tattoos:     Array.isArray(base.tattoos)     ? base.tattoos.map(t => ({ ...t })) : [],
+        accessories: Array.isArray(base.accessories) ? base.accessories.map(a => (typeof a === 'string' ? a : { ...a })) : [],
+        zones:       { ...(base.zones ?? {}) },
+        backdrop:    Array.isArray(base.backdrop)    ? [...base.backdrop] : [],
     };
 }
 
+function _defaultSpec() {
+    return _cloneSpec(_SHOWCASE_ARCHETYPES[0]);
+}
+
+export function randomizeSpec(seed) {
+    const hasSeed = seed !== undefined && seed !== null && String(seed) !== '';
+    let seedStr;
+    if (hasSeed) {
+        seedStr = String(seed);
+    } else {
+        _randCounter += 1;
+        seedStr = `rand:${Date.now()}:${_randCounter}:${Math.random()}`;
+    }
+    const rnd = _seededRnd(seedStr);
+
+    let idx = Math.floor(rnd() * _SHOWCASE_ARCHETYPES.length);
+    if (!hasSeed && idx === _lastRandomIdx) {
+        idx = (idx + 1) % _SHOWCASE_ARCHETYPES.length;
+    }
+    _lastRandomIdx = idx;
+
+    const out = _cloneSpec(_SHOWCASE_ARCHETYPES[idx]);
+    out.seed = seedStr;
+    out.expression = _EXPRESSIONS[Math.floor(rnd() * _EXPRESSIONS.length)];
+    out.pose = _RAND_POSES[Math.floor(rnd() * _RAND_POSES.length)];
+    out.lighting = _RAND_LIGHTING[Math.floor(rnd() * _RAND_LIGHTING.length)];
+
+    if (out.colors.hair_style !== 'hooded' && out.colors.hair_style !== 'bald') {
+        out.colors.hair_style = _RAND_HAIR_STYLES[Math.floor(rnd() * _RAND_HAIR_STYLES.length)];
+    }
+    const newAccent = _RAND_ACCENTS[Math.floor(rnd() * _RAND_ACCENTS.length)];
+    out.colors.accent = newAccent;
+    out.colors.shirt = _mixColor(out.colors.shirt, newAccent, 0.22);
+    out.colors.hair = rnd() > 0.5 ? _lighten(out.colors.hair, 0.08) : _darken(out.colors.hair, 0.08);
+    if (out.template === 'humanoid' && rnd() > 0.65) {
+        const beards = ['', 'stubble', 'goatee', 'beard', 'full_beard'];
+        out.colors.facial_hair = beards[Math.floor(rnd() * beards.length)];
+    }
+    return out;
+}
+
+// ─── Natural-language notes parser & spec enrichment ──────────────────────
+
+/** @type {Array<[RegExp, string]>} */
+const _NOTE_BUILD_RULES = [
+    [/\b(fat|chubby|heavy|rotund|obese|plump|portly)\b/, 'fat'],
+    [/\b(stocky|bulky|stout|burly)\b/, 'stocky'],
+    [/\b(muscular|buff|athletic|broad|heroic|brawny|jacked)\b/, 'muscular'],
+    [/\b(skinny|thin|slender|lanky|gaunt|wiry)\b/, 'skinny'],
+    [/\b(slim|petite|lean)\b/, 'slim'],
+    [/\b(tall|towering)\b/, 'tall'],
+    [/\b(short|compact)\b/, 'short'],
+];
+
+const _NOTE_HAIR_STYLES = ['bald', 'hooded', 'braids', 'ponytail', 'bun', 'spiky', 'curly', 'wavy', 'flowing', 'long', 'short'];
+/** @type {Array<[RegExp, string]>} */
+const _NOTE_OUTFITS = [
+    [/\b(open_jacket|open jacket|jacket)\b/, 'open_jacket'],
+    [/\b(coat|trenchcoat|overcoat)\b/, 'coat'],
+    [/\b(armor|armour|knight|plate)\b/, 'armor'],
+    [/\b(hoodie)\b/, 'hoodie'],
+    [/\b(tunic|robe)\b/, 'tunic'],
+    [/\b(suspenders?)\b/, 'suspenders'],
+];
+/** @type {Array<[RegExp, string]>} */
+const _NOTE_SHOES = [
+    [/\b(hooves|hoof)\b/, 'hooves'],
+    [/\b(paws|paw)\b/, 'paws'],
+    [/\b(sneakers?)\b/, 'sneakers'],
+    [/\b(boots?)\b/, 'boots'],
+];
+/** @type {Array<[RegExp, string]>} */
+const _NOTE_BACKDROPS = [
+    [/\b(forest|woods|meadow)\b/, 'forest'],
+    [/\b(autumn|fall)\b/, 'autumn'],
+    [/\b(castle|fortress|citadel)\b/, 'castle'],
+    [/\b(dungeon|crypt)\b/, 'dungeon'],
+    [/\b(lake|ocean|sea|beach|river)\b/, 'lake'],
+    [/\b(cave|cavern)\b/, 'cave'],
+    [/\b(clouds?|sky|heaven)\b/, 'clouds'],
+    [/\b(city|urban|neon|downtown|street)\b/, 'city neon'],
+    [/\b(ice|snow|frozen|winter|tundra|arctic)\b/, 'ice'],
+    [/\b(fire|lava|volcano|inferno|hell)\b/, 'fire'],
+    [/\b(magic|arcane|mystic)\b/, 'magic'],
+    [/\b(gold|throne|palace|royal)\b/, 'gold'],
+];
+const _NOTE_COLORS = {
+    red: '#c83434', crimson: '#b82234', blue: '#3a6ec8', navy: '#263e78',
+    green: '#388848', emerald: '#2ca05c', gold: '#e0b038', golden: '#e0b038',
+    silver: '#a8b4c4', purple: '#7c48b8', violet: '#8c52cc', pink: '#e06894',
+    orange: '#e07428', amber: '#d89024', brown: '#6c4222', black: '#24242c',
+    white: '#f2f0ea', blonde: '#e6c058', ginger: '#c85828', auburn: '#8a3820',
+};
+
+function _wingSlot(acc) {
+    if (typeof acc !== 'object' || acc === null) return 'back';
+    const st = String(acc.style ?? '').toLowerCase();
+    return (st.includes('valkyrie') || acc.position === 'head_top') ? 'head_top' : 'back';
+}
+
+function _ensureAccessory(out, accObj, noteAdded) {
+    const type = String(accObj.type || '').toLowerCase();
+    const slot = type === 'wings' ? _wingSlot(accObj) : '';
+    const hand = accObj.position === 'left_hand' || accObj.position === 'right_hand' ? accObj.position : '';
+
+    out.accessories = out.accessories.filter(a => {
+        const aType = _accType(a).toLowerCase();
+        if (aType === type) {
+            if (type !== 'wings') return false;
+            return _wingSlot(a) !== slot;
+        }
+        const sameHandConflict = Boolean(hand) && typeof a === 'object' && a !== null && a.position === hand && !noteAdded?.has(a);
+        return !sameHandConflict;
+    });
+    out.accessories.unshift(accObj);
+    noteAdded?.add(accObj);
+}
+
+function _applyBuildAndTemplateNotes(out, text, noteAdded) {
+    for (const [rx, build] of _NOTE_BUILD_RULES) {
+        if (rx.test(text)) { out.build = build; break; }
+    }
+    if (/\b(chibi|miniature)\b/.test(text)) out.proportion = 'chibi';
+
+    if (/\b(robot|android|cyborg|mech|automaton)\b/.test(text)) {
+        out.template = 'robot';
+    } else if (/\b(monster|orc|goblin|troll|ogre)\b/.test(text)) {
+        out.template = 'monster';
+    } else if (/\b(anthro|furry|moose|deer|stag|reindeer|fox|wolf|beastkin|kemonomimi)\b/.test(text)) {
+        out.template = 'anthro_biped';
+        if (/\b(moose|deer|stag|reindeer)\b/.test(text)) {
+            _ensureAccessory(out, { type: 'antlers', color: '#c8a66e', size: 'large' }, noteAdded);
+            out.colors.shoes_style = 'hooves';
+            if (!out.zones?.belly) out.zones = { ...out.zones, belly: '#d8b68a', face_mask: '#8c5a34' };
+        }
+        if (/\b(fox|wolf)\b/.test(text)) {
+            _ensureAccessory(out, { type: 'tail', color: out.colors.hair, size: 'large' }, noteAdded);
+        }
+    }
+}
+
+function _applyHairAndPatternNotes(out, text) {
+    const hairMatch = _NOTE_HAIR_STYLES.find(s => new RegExp(`\\b${s}\\b`).test(text));
+    if (hairMatch) out.colors.hair_style = hairMatch;
+
+    /** @type {Array<[RegExp, string]>} */
+    const facialMap = [
+        [/\b(full_beard|full beard|dwarf beard|long beard)\b/, 'full_beard'],
+        [/\b(beard|bearded)\b/, 'beard'],
+        [/\b(goatee)\b/, 'goatee'],
+        [/\b(mustache|moustache)\b/, 'mustache'],
+        [/\b(stubble)\b/, 'stubble'],
+    ];
+    for (const [rx, kind] of facialMap) {
+        if (rx.test(text)) { out.colors.facial_hair = kind; break; }
+    }
+
+    if (/\b(plaid|tartan|flannel)\b/.test(text)) out.colors.shirt_pattern = 'plaid';
+    else if (/\b(stripes|striped)\b/.test(text)) out.colors.shirt_pattern = 'stripes';
+    else if (/\b(checker|checkered)\b/.test(text)) out.colors.shirt_pattern = 'checker';
+}
+
+function _applyColorWordNotes(out, text) {
+    const colorRx = /\b([a-z]+)\s+(hair|eyes?|shirt|jacket|coat|cape|hoodie|tunic|armor|scarf)\b/g;
+    for (const hit of text.matchAll(colorRx)) {
+        const hex = _NOTE_COLORS[hit[1]];
+        if (!hex) continue;
+        const slot = hit[2].replace(/s$/, '');
+        if (slot === 'hoodie' || slot === 'tunic' || slot === 'shirt') out.colors.shirt = hex;
+        else if (slot === 'jacket' || slot === 'coat') out.colors.jacket = hex;
+        else if (slot === 'armor') out.colors.armor = hex;
+        else if (slot === 'cape' || slot === 'scarf') out.colors.accent = hex;
+        else if (slot in out.colors) out.colors[slot] = hex;
+    }
+}
+
+function _applyStyleAndExprNotes(out, text) {
+    _applyHairAndPatternNotes(out, text);
+
+    for (const [rx, style] of _NOTE_OUTFITS) {
+        if (rx.test(text)) { out.colors.outfit_style = style; break; }
+    }
+    for (const [rx, style] of _NOTE_SHOES) {
+        if (rx.test(text)) { out.colors.shoes_style = style; break; }
+    }
+
+    _applyColorWordNotes(out, text);
+
+    for (const pose of _RAND_POSES) {
+        if (new RegExp(`\\b${pose}\\b`).test(text)) { out.pose = pose; break; }
+    }
+
+    const exprTerms = [..._EXPRESSIONS, ...Object.keys(_EXPRESSION_ALIASES)];
+    const exprHit = exprTerms.find(e => new RegExp(`\\b${e}\\b`).test(text));
+    if (exprHit) {
+        out.expression = _EXPRESSION_ALIASES[exprHit] ?? exprHit;
+        return true;
+    }
+    return false;
+}
+
+function _applyAccessoryNotes(out, text, noteAdded) {
+    /** @type {Array<{ rx: RegExp, item: Record<string, any> }>} */
+    const simpleAcc = [
+        { rx: /\b(glasses|spectacles)\b/, item: { type: 'glasses', color: '#24242c', size: 'medium' } },
+        { rx: /\b(scarf)\b/, item: { type: 'scarf', color: out.colors.accent || '#c84028', size: 'medium' } },
+        { rx: /\b(hat)\b/, item: { type: 'hat', color: out.colors.hair, size: 'medium' } },
+        { rx: /\b(crown|tiara)\b/, item: { type: 'crown', color: '#f0c040', size: 'medium' } },
+        { rx: /\b(halo)\b/, item: { type: 'halo', color: '#ffe470', size: 'medium' } },
+        { rx: /\b(antlers?)\b/, item: { type: 'antlers', color: '#c8a66e', size: 'large' } },
+        { rx: /\b(horns?)\b/, item: { type: 'horns', color: '#d8ccb8', size: 'medium' } },
+        { rx: /\b(cape|cloak)\b/, item: { type: 'cape', color: out.colors.accent || '#b82838', size: 'medium' } },
+        { rx: /\b(belt)\b/, item: { type: 'belt', color: '#4a2a10', size: 'medium' } },
+        { rx: /\b(tail)\b/, item: { type: 'tail', color: out.colors.hair, size: 'medium' } },
+        { rx: /\b(necklace|amulet|pendant)\b/, item: { type: 'necklace', color: out.colors.accent || '#f0c040', size: 'medium' } },
+        { rx: /\b(gloves?|gauntlets?)\b/, item: { type: 'gloves', color: out.colors.shoes || '#3e2412', size: 'medium' } },
+        { rx: /\b(shoulder_pad|pauldrons?)\b/, item: { type: 'shoulder_pad', color: out.colors.armor || out.colors.accent || '#7b8598', size: 'medium' } },
+        { rx: /\b(sword|blade|katana|greatsword)\b/, item: { type: 'sword', color: out.colors.accent || '#5cc8ff', size: 'medium', position: 'right_hand' } },
+        { rx: /\b(woodaxe|battleaxe|hatchet|axe)\b/, item: { type: 'woodaxe', color: out.colors.accent || '#d8a438', size: 'medium', position: 'right_hand' } },
+        { rx: /\b(staff|wand|rod|scepter)\b/, item: { type: 'staff', color: out.colors.accent || '#5cc8ff', size: 'medium', position: 'right_hand' } },
+        { rx: /\b(shield|buckler)\b/, item: { type: 'shield', color: out.colors.accent || '#3c68b8', size: 'medium', position: 'left_hand' } },
+        { rx: /\b(book|tome|grimoire|codex)\b/, item: { type: 'book', color: out.colors.accent || '#8c3228', size: 'medium', position: 'left_hand' } },
+        { rx: /\b(lantern|lamp)\b/, item: { type: 'lantern', color: '#e89828', size: 'medium', position: 'left_hand' } },
+    ];
+    for (const { rx, item } of simpleAcc) {
+        if (rx.test(text)) _ensureAccessory(out, item, noteAdded);
+    }
+
+    if (/\b(valkyrie)\b/.test(text)) {
+        _ensureAccessory(out, { type: 'wings', style: 'valkyrie', color: '#f5d268', size: 'medium', position: 'head_top' }, noteAdded);
+    }
+    if (/\b(demon|bat)\b/.test(text) && /\bwings?\b/.test(text)) {
+        _ensureAccessory(out, { type: 'wings', style: 'demon', color: '#7a1c30', size: 'large' }, noteAdded);
+    } else if (/\b(fairy|fae|pixie)\b/.test(text)) {
+        _ensureAccessory(out, { type: 'wings', style: 'fairy', color: '#7ce8ff', size: 'medium' }, noteAdded);
+    } else if (/\b(angel|wings?)\b/.test(text)) {
+        _ensureAccessory(out, { type: 'wings', style: 'angel', color: '#faf4e6', size: 'large' }, noteAdded);
+    }
+}
+
+function _applyBackdropNotes(out, text) {
+    const matched = [];
+    for (const [rx, name] of _NOTE_BACKDROPS) {
+        if (rx.test(text) && !matched.includes(name)) matched.push(name);
+        if (matched.length >= 2) break;
+    }
+    if (matched.length > 0) out.backdrop = matched;
+
+    if (/\b(dramatic|dark|noir)\b/.test(text)) out.lighting = 'dramatic';
+    else if (/\b(eerie|spooky|haunted)\b/.test(text)) out.lighting = 'eerie';
+    else if (/\b(warm|sunset|autumn)\b/.test(text)) out.lighting = 'warm';
+    else if (/\b(cool|ice|winter|sky)\b/.test(text)) out.lighting = 'cool';
+}
+
+export function enrichSpecFromNotes(spec, notesText, variationSeed) {
+    const out = _cloneSpec(spec);
+    const text = String(notesText ?? '').toLowerCase();
+    const noteAdded = new Set();
+    let hasExplicitExpr = false;
+
+    if (text.trim()) {
+        _applyBuildAndTemplateNotes(out, text, noteAdded);
+        hasExplicitExpr = _applyStyleAndExprNotes(out, text);
+        _applyAccessoryNotes(out, text, noteAdded);
+        _applyBackdropNotes(out, text);
+    }
+
+    if (variationSeed !== undefined && variationSeed !== null && String(variationSeed) !== '') {
+        const rnd = _seededRnd(`enrich|${variationSeed}`);
+        out.seed = String(variationSeed);
+        if (!hasExplicitExpr) {
+            out.expression = _EXPRESSIONS[Math.floor(rnd() * _EXPRESSIONS.length)];
+        }
+        const swatch = _RAND_ACCENTS[Math.floor(rnd() * _RAND_ACCENTS.length)];
+        out.colors.accent = _mixColor(out.colors.accent || swatch, swatch, 0.45);
+        out.colors.shirt = rnd() > 0.5 ? _lighten(out.colors.shirt, 0.04) : _darken(out.colors.shirt, 0.04);
+    }
+
+    return out;
+}
+
 // Lighter belly fur strip overlaid on torso front — anthro all tiers
-function _addBellyZone(g, c, bx, bz) {
+function _addBellyZone(g, c, bodyScale) {
     const bellyColor = c.zones?.belly;
-    if (!bellyColor) return;
-    g.add(_box(bx * 0.65, 0.85, 0.06, bellyColor, 0, _Y.CHEST - 0.1, bz * 0.5 + 0.04));
+    if (!bellyColor || bodyScale.bellyDepth >= 0.08) return;
+    g.add(_box(bodyScale.bx * 0.65, 0.85, 0.06, bellyColor, 0, _Y.CHEST - 0.1, bodyScale.bz * 0.5 + 0.04));
 }
 
 // ─── Character builder ────────────────────────────────────────────────────
@@ -715,16 +1289,20 @@ const _PROP_ACCESSORIES = new Set([
     'staff', 'wand', 'scepter', 'rod', 'shield', 'buckler',
     'book', 'tome', 'grimoire', 'codex', 'lantern', 'lamp',
 ]);
+const _AXE_ACCESSORIES = new Set(['axe', 'woodaxe', 'hatchet', 'battleaxe']);
 
-function _addTierSleevesAndCollar(g, c, outfitStyle) {
+function _addTierSleevesAndCollar(g, c, outfitStyle, bodyScale) {
     const style = (outfitStyle ?? '').toLowerCase();
     const hasFullShell = /open_jacket|coat|jacket|armor|knight|hoodie|tunic/.test(style);
     if (!hasFullShell) {
         const sleeveColor = _lighten(c.shirt, 0.04);
-        if (_limbs.armL) _limbs.armL.add(_box(0.52, 0.65, 0.52, sleeveColor, 0, -0.25, 0));
-        if (_limbs.armR) _limbs.armR.add(_box(0.52, 0.65, 0.52, sleeveColor, 0, -0.25, 0));
-        const collarW = style.includes('suspender') ? 0.34 : 0.85;
-        g.add(_box(collarW, 0.12, 0.62, _lighten(c.shirt, 0.2), 0, _Y.COLLAR, 0));
+        const aw = (bodyScale?.armW ?? 0.50) + 0.025;
+        if (_limbs.armL) _limbs.armL.add(_box(aw, 0.65, aw, sleeveColor, 0, -0.25, 0));
+        if (_limbs.armR) _limbs.armR.add(_box(aw, 0.65, aw, sleeveColor, 0, -0.25, 0));
+        const bx = bodyScale?.bx ?? 1;
+        const bz = bodyScale?.bz ?? 0.62;
+        const collarW = style.includes('suspender') ? bx * 0.34 : bx * 0.85;
+        g.add(_box(collarW, 0.12, bz + 0.01, _lighten(c.shirt, 0.2), 0, _Y.COLLAR, 0));
     }
 }
 
@@ -738,22 +1316,33 @@ function _buildCharacter(spec) {
     const outfitSty  = (c.outfit_style ?? active.outfit_style ?? '').toLowerCase();
     const hasShell   = tier !== 'minimum' && /open_jacket|coat|jacket|armor|knight|hoodie|tunic/.test(outfitSty);
     const bodyScale  = { ..._buildScale(active.build), hasShell };
+    const charBaseY  = -0.90 + 0.60 * bodyScale.heightScale;
+    const expression = _resolveExpression(active, c, template);
+    const seedKey    = String(active.seed ?? active.name ?? `${c.skin}|${c.hair}|${c.shirt}|${bodyScale.buildKey}|${expression}`);
     const ctx        = _ctx();
 
+    _charBaseY = charBaseY;
     _limbs = { armL: null, armR: null, legL: null, legR: null, wingL: null, wingR: null, headGroup: null };
-    _addBaseBody(g, c, bodyScale, template, tier);
+    _addBaseBody(g, c, bodyScale, { template, tier, expression, outfitSty });
 
     const headGroup = _limbs.headGroup;
-    addVoxelHair(headGroup, c, ctx);
-    if (template === 'anthro_biped') {
-        _addAnthroFeatures(headGroup, c);
-        _addBellyZone(g, c, bodyScale.bx, bodyScale.bz);
+    const hairWrap = new THREE.Group();
+    if (bodyScale.headW !== 1 || bodyScale.headH !== 1) {
+        hairWrap.scale.set(bodyScale.headW, bodyScale.headH, 1);
+        hairWrap.position.y = _Y.HEAD * (1 - bodyScale.headH);
     }
-    _addFace(headGroup, c, template);
-    addVoxelFacialHair(headGroup, c, template, ctx);
+    headGroup.add(hairWrap);
+
+    /** @type {any} */ (addVoxelHair)(hairWrap, c, ctx, tier, seedKey);
+    if (template === 'anthro_biped') {
+        _addAnthroFeatures(headGroup, c, tier);
+        _addBellyZone(g, c, bodyScale);
+    }
+    _addFace(headGroup, c, template, { tier, expression, bodyScale });
+    /** @type {any} */ (addVoxelFacialHair)(hairWrap, c, template, ctx, tier, seedKey);
 
     if (tier !== 'minimum') {
-        _addTierSleevesAndCollar(g, c, outfitSty);
+        _addTierSleevesAndCollar(g, c, outfitSty, bodyScale);
     }
     addOutfitShells(g, _limbs, { ...active, colors: c, zones }, bodyScale, ctx);
 
@@ -761,7 +1350,8 @@ function _buildCharacter(spec) {
     _applyTierTattoosAndCustom(g, active, bodyScale, tier);
     _applyHeadProportion(headGroup, active.proportion);
 
-    g.position.y = _CHAR_BASE_Y;
+    g.scale.set(1, bodyScale.heightScale, 1);
+    g.position.y = charBaseY;
     return g;
 }
 
@@ -796,21 +1386,21 @@ function _applyHeadProportion(headGroup, proportion) {
 // a face plane (coplanar faces z-fight and shimmer). Layer offsets from the
 // torso surface: hem +0.02 · pattern +0.035 · belt +0.06. Belt sizes off the
 // live body scale so it clears every build.
-let _bodyScale = { bx: 1.1, bz: 0.6 };
+let _bodyScale = { buildKey: 'medium', bx: 1, bz: 0.62, waistScale: 1, bellyDepth: 0, armW: 0.5, legW: 0.44, headW: 1, headH: 1, heightScale: 1, hasShell: false };
 
 // Head — 1/5 hair band painted around all faces, hair-colour top face,
 // painted pixel face on the front (+z). Voxel hair attaches onto this base.
-function _addHead(g, c, template) {
+function _addHead(g, c, template, bodyScale, expression) {
     const bald    = (c.hair_style ?? 'short') === 'bald';
     const hairCol = _hairColor(c);
     const bands   = bald ? null : [{ from: 0, to: 0.2, color: hairCol }];
     const sideTex = _skinTexture(c.skin, bands, 'head');
     const topTex  = bald ? sideTex : _skinTexture(hairCol, null, 'headtop');
     const side    = () => _toonMat({ map: sideTex });
-    const front   = _toonMat({ map: _faceTexture(c, template) });
+    const front   = _toonMat({ map: _faceTexture(c, template, expression) });
     // BoxGeometry material order: +x, -x, +y (top), -y, +z (front), -z
     const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(1, 1, 1),
+        new THREE.BoxGeometry(bodyScale.headW, bodyScale.headH, 1),
         [side(), side(), _toonMat({ map: topTex }), side(), front, side()],
     );
     mesh.castShadow    = true;
@@ -819,30 +1409,82 @@ function _addHead(g, c, template) {
     g.add(mesh);
 }
 
-// Shared base body — Minecraft-biped proportions, limbs in pivot groups for idle animation.
-// All surfaces are pixel-textured (noise + painted bands); detail lives in the
-// textures, not in extra boxes. _armL/_armR/_legL/_legR animate in _loop.
-function _addBaseBody(g, c, bodyScale, template, tier) {
-    const { bx, bz } = bodyScale;
+function _addMuscularPecs(g, c, bx, bz) {
+    const pecBase = c.zones?.belly || c.shirt;
+    const pecCol = _lighten(pecBase, 0.05);
+    const pecShade = _darken(pecBase, 0.07);
+    for (const side of [-1, 1]) {
+        g.add(_box(bx * 0.36, 0.30, 0.055, pecCol, side * bx * 0.21, 1.73, bz * 0.5 + 0.025));
+        g.add(_box(bx * 0.34, 0.05, 0.045, pecShade, side * bx * 0.21, 1.56, bz * 0.5 + 0.022));
+    }
+}
+
+function _addBellyBlocks(g, c, bodyScale, shirtTex, outfitSty) {
+    const { bx, bz, bellyDepth } = bodyScale;
+    const isJacket = /open_jacket|coat|jacket/.test(outfitSty);
+    const w1 = isJacket ? bx * 0.54 : bx * 0.84;
+    const w2 = isJacket ? bx * 0.36 : bx * 0.60;
+    const bellyHex = c.zones?.belly;
+    const makeStep = (w, h, d, y, z, col) => (col ? _box(w, h, d, col, 0, y, z) : _texBox(w, h, d, shirtTex, 0, y, z));
+
+    g.add(makeStep(w1, 0.56, bellyDepth * 0.75 + 0.04, 1.28, bz * 0.5 + bellyDepth * 0.32, bellyHex));
+    if (bellyDepth >= 0.08) {
+        const outerCol = bellyHex ? _lighten(bellyHex, 0.04) : null;
+        g.add(makeStep(w2, 0.38, bellyDepth * 0.55 + 0.03, 1.24, bz * 0.5 + bellyDepth * 0.70, outerCol));
+    }
+}
+
+function _addTorso(g, c, bodyScale, opts) {
+    const { tier, outfitSty } = opts;
+    const { bx, bz, waistScale, bellyDepth, buildKey } = bodyScale;
+    const shirtTex = _shirtTexture(c, tier);
+
+    if (waistScale < 0.98) {
+        g.add(_texBox(bx, 0.58, bz, shirtTex, 0, 1.71, 0));
+        g.add(_texBox(bx * waistScale, 0.618, bz * (0.94 + 0.06 * waistScale), shirtTex, 0, 1.109, 0));
+        if (buildKey === 'muscular' && !/armor|knight|open_jacket|coat|jacket/.test(outfitSty)) {
+            _addMuscularPecs(g, c, bx, bz);
+        }
+        return;
+    }
+
+    g.add(_texBox(bx, 1.2, bz, shirtTex, 0, _Y.CHEST, 0));
+    if (buildKey === 'fat') {
+        g.add(_texBox(bx * 1.06, 0.54, bz + 0.02, shirtTex, 0, 1.07, 0));
+    }
+    if (bellyDepth > 0 && !/armor|knight/.test(outfitSty)) {
+        _addBellyBlocks(g, c, bodyScale, shirtTex, outfitSty);
+    }
+}
+
+// Shared base body — distinct anatomical proportions per build, limbs in pivot groups for idle animation.
+function _addBaseBody(g, c, bodyScale, opts) {
+    const { template, tier, expression, outfitSty } = opts;
+    const { bx, bz, armW, legW, headW, buildKey } = bodyScale;
     _bodyScale = bodyScale;
+
     const headGroup = new THREE.Group();
-    _addHead(headGroup, c, template);
+    _addHead(headGroup, c, template, bodyScale, expression);
+    if (buildKey === 'fat' || buildKey === 'stocky') {
+        const jowlTex = _skinTexture(c.skin, null, 'jowl');
+        headGroup.add(_texBox(headW + 0.10, 0.26, 0.68, jowlTex, 0, _Y.HEAD - 0.25, 0.04));
+    }
     g.add(headGroup);
     _limbs.headGroup = headGroup;
 
-    // Torso — shirt texture carries noise, collar, hem, and med/high pattern
-    g.add(_texBox(bx, 1.2, bz, _shirtTexture(c, tier), 0, _Y.CHEST, 0));
+    _addTorso(g, c, bodyScale, { tier, outfitSty });
 
     // Arms — flat skin; hand is a separate same-colour cube tilted slightly outward
     const armTex    = _skinTexture(c.skin, null, 'arm');
     const shoulderY = _Y.CHEST + 0.6;   // 2.0
-    const armX      = bx * 0.5 + 0.26;
+    const armX      = bx * 0.5 + armW * 0.5 + 0.02;
     const handTex   = _skinTexture(_lighten(c.skin, 0.08), null, 'hand');
+    const handW     = armW * 0.92;
 
     const armL = new THREE.Group();
     armL.position.set(-armX, shoulderY, 0);
-    armL.add(_texBox(0.5, 0.92, 0.5, armTex, 0, -0.46, 0));
-    const handL = _texBox(0.47, 0.31, 0.47, handTex, -0.06, -1.05, 0.03);
+    armL.add(_texBox(armW, 0.92, armW, armTex, 0, -0.46, 0));
+    const handL = _texBox(handW, 0.31, handW, handTex, -0.06, -1.05, 0.03);
     handL.rotation.set(0.05, 0.07, 0.05);
     armL.add(handL);
     g.add(armL);
@@ -850,69 +1492,146 @@ function _addBaseBody(g, c, bodyScale, template, tier) {
 
     const armR = new THREE.Group();
     armR.position.set(armX, shoulderY, 0);
-    armR.add(_texBox(0.5, 0.92, 0.5, armTex, 0, -0.46, 0));
-    const handR = _texBox(0.47, 0.31, 0.47, handTex, 0.06, -1.05, 0.03);
+    armR.add(_texBox(armW, 0.92, armW, armTex, 0, -0.46, 0));
+    const handR = _texBox(handW, 0.31, handW, handTex, 0.06, -1.05, 0.03);
     handR.rotation.set(0.05, -0.07, -0.05);
     armR.add(handR);
     g.add(armR);
     _limbs.armR = armR;
 
-    // Legs — soft cloth shading + painted cuff; flat shoes (scaled X clears stocky/sneaker overlap)
+    // Legs — soft cloth shading + painted cuff; flat shoes (widened legX clears heavy builds/sneakers)
     const legTex  = _skinTexture(c.pants, [{ from: 0.9, to: 1, color: _darken(c.pants, 0.1) }], 'leg', _CLOTH_NOISE);
     const shoeTex = _skinTexture(c.shoes, null, 'shoe');
     const hipTopY = _Y.HIP + 0.6;    // 0.8
-    const legX    = Math.max(0.24, 0.265 * bx);
+    const legX    = Math.max(0.24, Math.max(legW * 0.5 + 0.05, 0.275 * bx));
+    const shoeW   = Math.max(legW + 0.05, 0.48 * bx);
 
     const legL = new THREE.Group();
     legL.position.set(-legX, hipTopY, 0);
-    legL.add(_texBox(0.42 * bx, 1.2, 0.8 * bz, legTex,  0, -0.6,  0    ));
-    legL.add(_texBox(0.48 * bx, 0.28, 0.7,     shoeTex, 0, -1.26, 0.05 ));
+    legL.add(_texBox(legW, 1.2, 0.8 * bz, legTex,  0, -0.6,  0    ));
+    legL.add(_texBox(shoeW, 0.28, 0.7,     shoeTex, 0, -1.26, 0.05 ));
     g.add(legL);
     _limbs.legL = legL;
 
     const legR = new THREE.Group();
     legR.position.set(legX, hipTopY, 0);
-    legR.add(_texBox(0.42 * bx, 1.2, 0.8 * bz, legTex,  0, -0.6,  0    ));
-    legR.add(_texBox(0.48 * bx, 0.28, 0.7,     shoeTex, 0, -1.26, 0.05 ));
+    legR.add(_texBox(legW, 1.2, 0.8 * bz, legTex,  0, -0.6,  0    ));
+    legR.add(_texBox(shoeW, 0.28, 0.7,     shoeTex, 0, -1.26, 0.05 ));
     g.add(legR);
     _limbs.legR = legR;
 }
 
 // ─── Anthro body features — added when template === 'anthro_biped' ─────────
 
-function _addAnthroFeatures(g, c) {
+function _addAnthroFeatures(g, c, tier = 'high') {
     const zones = c.zones ?? {};
     const muzzleColor = zones.face_mask ?? _lighten(c.skin, -0.07);
-    g.add(_box(0.46, 0.3, 0.32, muzzleColor, 0, 2.4, 0.56));
-    g.add(_box(0.18, 0.11, 0.1, '#1a1210', 0, 2.47, 0.73));
+    const bridgeColor = _mixColor(muzzleColor, c.skin, 0.35);
+
+    // 2-tier 3D muzzle (main snout + upper nose bridge + nose pad + flared nostrils)
+    g.add(_box(0.48, 0.26, 0.30, muzzleColor, 0, 2.38, 0.56));
+    g.add(_box(0.30, 0.13, 0.22, bridgeColor, 0, 2.52, 0.56));
+    g.add(_noShadowBox(0.18, 0.11, 0.10, '#1a1210', 0, 2.47, 0.72));
+    g.add(_noShadowBox(0.07, 0.07, 0.06, '#2b1c17', -0.095, 2.45, 0.71));
+    g.add(_noShadowBox(0.07, 0.07, 0.06, '#2b1c17',  0.095, 2.45, 0.71));
+    if (tier !== 'minimum') {
+        g.add(_noShadowBox(0.06, 0.03, 0.02, '#4a3c38', -0.03, 2.50, 0.765));
+    }
+
     if ((c.hair_style ?? '').toLowerCase() === 'hooded') return;
-    _boxes(g, c.hair, [
-        [0.24, 0.34, 0.14, -0.3,  3.28, 0],
-        [0.24, 0.34, 0.14,  0.3,  3.28, 0],
-        [0.14, 0.2,  0.12, -0.34, 3.54, 0],
-        [0.14, 0.2,  0.12,  0.34, 3.54, 0],
-    ]);
+
     const earInner = zones.ear_inner ?? _lighten(c.hair, 0.22);
-    _boxes(g, earInner, [
-        [0.12, 0.22, 0.05, -0.3, 3.26, 0.08],
-        [0.12, 0.22, 0.05,  0.3, 3.26, 0.08],
-    ]);
+    const cuffCol  = _lighten(c.hair, 0.10);
+    for (const side of [-1, 1]) {
+        g.add(_rotBox(_box(0.24, 0.36, 0.14, c.hair, side * 0.32, 3.28, -0.05), [0, 0, -side * 0.14]));
+        g.add(_rotBox(_box(0.14, 0.22, 0.12, c.hair, side * 0.37, 3.55, -0.05), [0, 0, -side * 0.16]));
+        // Flared ear cuff tuft
+        g.add(_rotBox(_box(0.10, 0.18, 0.16, cuffCol, side * 0.43, 3.24, -0.03), [0, 0, -side * 0.26]));
+        g.add(_rotBox(_box(0.12, 0.24, 0.055, earInner, side * 0.32, 3.27, 0.025), [0, 0, -side * 0.14]));
+    }
 }
 
-// ─── Face features — eyes + nose/nostrils for all tiers ──────────────────
+// ─── Face features — 3D sculpted nose, eyebrows, mouth relief & layered ears
 
-function _addFace(g, c, template) {
-    // Eyes/brows/nose/mouth are PAINTED on the head's front-face texture
-    // (_faceTexture). Only volume features remain as geometry.
+const _BROW_ANGLES = {
+    fierce:     { ly: -0.02, ry: -0.02, lrz: -0.24, rrz:  0.24 },
+    determined: { ly: -0.01, ry: -0.01, lrz: -0.12, rrz:  0.12 },
+    curious:    { ly:  0.05, ry: -0.01, lrz:  0.14, rrz: -0.05 },
+    smirk:      { ly: -0.01, ry:  0.04, lrz: -0.06, rrz: -0.14 },
+    cheerful:   { ly:  0.02, ry:  0.02, lrz:  0.10, rrz: -0.10 },
+    grin:       { ly:  0.02, ry:  0.02, lrz:  0.10, rrz: -0.10 },
+    wink:       { ly:  0.03, ry: -0.02, lrz:  0.12, rrz: -0.10 },
+    stoic:      { ly:  0,    ry:  0,    lrz:  0,     rrz:  0    },
+};
+
+function _addBrows3D(g, c, expression, headW, headH) {
+    const cfg = _BROW_ANGLES[expression] ?? _BROW_ANGLES.stoic;
+    const browCol = _darken(_hairColor(c), 0.05);
+    const by = _Y.HEAD + 0.25 * headH;
+    const bx = 0.21 * headW;
+    g.add(_rotBox(_noShadowBox(0.22, 0.055, 0.05, browCol, -bx, by + cfg.ly, 0.522), [0, 0, cfg.lrz]));
+    g.add(_rotBox(_noShadowBox(0.22, 0.055, 0.05, browCol,  bx, by + cfg.ry, 0.522), [0, 0, cfg.rrz]));
+}
+
+function _addMouthRelief3D(g, c, expression, headH) {
+    const facial = (c.facial_hair ?? '').toLowerCase();
+    if (facial && facial !== 'none' && facial !== 'stubble') return;
+    const yMouth = _Y.HEAD - 0.36 * headH; // ~2.29 at headH=1
+    const lipShade = _darken(c.skin, 0.10);
+
+    if (expression === 'grin' || expression === 'cheerful' || expression === 'wink') {
+        g.add(_noShadowBox(0.18, 0.038, 0.032, '#f8f4ea', 0, yMouth + 0.045, 0.514));
+        g.add(_noShadowBox(0.14, 0.028, 0.028, lipShade,  0, yMouth - 0.01,  0.516));
+        return;
+    }
+    if (expression === 'fierce') {
+        g.add(_noShadowBox(0.18, 0.040, 0.032, '#f2ede2', 0, yMouth + 0.045, 0.514));
+        g.add(_noShadowBox(0.16, 0.028, 0.028, lipShade,  0, yMouth - 0.01,  0.516));
+        return;
+    }
+    g.add(_noShadowBox(0.12, 0.032, 0.028, lipShade, 0, yMouth, 0.516));
+}
+
+function _addFace(g, c, template, opts = {}) {
+    const { tier = 'high', expression = 'smirk', bodyScale = { headW: 1, headH: 1 } } = opts;
+    const headW = bodyScale?.headW ?? 1;
+    const headH = bodyScale?.headH ?? 1;
+
+    _addBrows3D(g, c, expression, headW, headH);
+
     if (template === 'anthro_biped') {
-        // Mouth line under the geometry muzzle (painted face sits behind it)
-        g.add(_box(0.16, 0.035, 0.03, _lighten(c.skin, -0.28), 0, 2.27, 0.73));
-    } else {
-        // Ears — skin blended toward pink, 6% darker than the face
-        const earCol = _darken(_mixColor(c.skin, '#e09090', 0.3), 0.06);
-        _boxes(g, earCol, [
-            [0.08, 0.2, 0.2, -0.53, 2.62, 0],
-            [0.08, 0.2, 0.2,  0.53, 2.62, 0],
+        const muzzleCol = c.zones?.face_mask ?? _lighten(c.skin, -0.07);
+        g.add(_box(0.34, 0.08, 0.22, _darken(muzzleCol, 0.08), 0, 2.23, 0.54));
+        g.add(_noShadowBox(0.22, 0.036, 0.032, _darken(c.skin, 0.32), 0, 2.275, 0.715));
+        if (expression === 'grin' || expression === 'cheerful' || expression === 'fierce') {
+            g.add(_noShadowBox(0.045, 0.042, 0.03, '#f8f4ea', -0.08, 2.265, 0.718));
+            g.add(_noShadowBox(0.045, 0.042, 0.03, '#f8f4ea',  0.08, 2.265, 0.718));
+        }
+        return;
+    }
+
+    // Protruding 3D voxel nose (non-shadow-casting to avoid mustache/lip stripes)
+    const noseCol = _mixColor(_darken(c.skin, 0.05), '#e08878', 0.14);
+    g.add(_noShadowBox(0.13, 0.16, 0.075, noseCol, 0, _Y.HEAD - 0.08 * headH, 0.525));
+
+    if (tier !== 'minimum') {
+        _addMouthRelief3D(g, c, expression, headH);
+    }
+
+    // 2-part layered 3D ears (outer ear + inner shaded cup at medium/high)
+    const earCol = _darken(_mixColor(c.skin, '#e09090', 0.3), 0.06);
+    const earX = headW * 0.5 + 0.03;
+    const earY = _Y.HEAD - 0.03 * headH;
+    _boxes(g, earCol, [
+        [0.08, 0.22, 0.20, -earX, earY, 0],
+        [0.08, 0.22, 0.20,  earX, earY, 0],
+    ]);
+    if (tier !== 'minimum') {
+        const innerCol = _darken(earCol, 0.12);
+        const cupX = headW * 0.5 + 0.056;
+        _boxes(g, innerCol, [
+            [0.045, 0.13, 0.11, -cupX, earY, 0.015],
+            [0.045, 0.13, 0.11,  cupX, earY, 0.015],
         ]);
     }
 }
@@ -940,6 +1659,36 @@ function _renderWingsAccessory(g, headGroup, acc, c, tier) {
     }
 }
 
+function _addAxeProp(limbs, acc, c) {
+    const accObj = typeof acc === 'object' && acc !== null ? acc : null;
+    const pos = accObj?.position || '';
+    const useLeft = pos === 'left_hand';
+    const arm = useLeft ? limbs?.armL : limbs?.armR;
+    if (!arm) return;
+
+    const side = useLeft ? -1 : 1;
+    const sc = _accScale(acc);
+    const accentCol = _accColor(acc, c.accent) || '#d8a438';
+    const prop = new THREE.Group();
+    prop.position.set(side * 0.06, -1.05, 0.22);
+    prop.rotation.set(1.12, 0, side * -0.05);
+
+    // Wooden haft + grip + pommel
+    prop.add(_box(0.08 * sc, 1.16 * sc, 0.08 * sc, '#5c381c', 0, 0.28 * sc, 0));
+    prop.add(_box(0.105 * sc, 0.22 * sc, 0.105 * sc, '#2a1a12', 0, 0, 0));
+    prop.add(_box(0.11 * sc, 0.08 * sc, 0.11 * sc, '#38200e', 0, -0.28 * sc, 0));
+
+    // Socket collar + accent trim + stepped steel/beveled woodaxe blade
+    prop.add(_box(0.13 * sc, 0.15 * sc, 0.14 * sc, '#48505c', 0, 0.70 * sc, 0));
+    prop.add(_box(0.08 * sc, 0.09 * sc, 0.08 * sc, '#8a96a8', 0, 0.84 * sc, 0));
+    prop.add(_box(0.065 * sc, 0.24 * sc, 0.18 * sc, '#707c8e', 0, 0.68 * sc, 0.13 * sc));
+    prop.add(_box(0.052 * sc, 0.34 * sc, 0.12 * sc, '#b6c2d4', 0, 0.65 * sc, 0.25 * sc));
+    prop.add(_box(0.036 * sc, 0.36 * sc, 0.05 * sc, '#eef4fc', 0, 0.64 * sc, 0.315 * sc));
+    prop.add(_box(0.072 * sc, 0.08 * sc, 0.08 * sc, accentCol, 0, 0.70 * sc, 0.12 * sc));
+
+    arm.add(prop);
+}
+
 function _renderAccessory(g, headGroup, acc, c, tier) {
     const type   = _accType(acc).toLowerCase();
     const color  = _accColor(acc, c.accent);
@@ -949,6 +1698,10 @@ function _renderAccessory(g, headGroup, acc, c, tier) {
 
     if (type === 'wings') { _renderWingsAccessory(g, headGroup, acc, c, tier); return; }
     if (type === 'belt')  { addBeltWithBuckle(g, color, _bodyScale, _ctx()); return; }
+    if (_AXE_ACCESSORIES.has(type)) {
+        if (tier !== 'minimum') _addAxeProp(_limbs, acc, c);
+        return;
+    }
     if (_PROP_ACCESSORIES.has(type)) {
         if (tier !== 'minimum') addVoxelProp(_limbs, acc, c, _ctx());
         return;
@@ -979,26 +1732,32 @@ function _renderStandardAccessory(target, opt) {
 // ─── Accessories ──────────────────────────────────────────────────────────
 
 function _addGlasses(group, color) {
+    const hw = _bodyScale.headW ?? 1;
+    const gx = 0.21 * hw;
     _boxes(group, color, [
-        [0.28, 0.18, 0.06, -0.22, 2.72, 0.51],
-        [0.28, 0.18, 0.06,  0.22, 2.72, 0.51],
-        [0.14, 0.05, 0.05,  0,    2.72, 0.51],
+        [0.28, 0.18, 0.06, -gx, 2.72, 0.51],
+        [0.28, 0.18, 0.06,  gx, 2.72, 0.51],
+        [0.14 * hw, 0.05, 0.05, 0, 2.72, 0.51],
     ]);
 }
 
 function _addHat(group, c, sc) {
+    const hw = _bodyScale.headW ?? 1;
+    const hy = _Y.HEAD + 0.71 * (_bodyScale.headH ?? 1);
     _boxes(group, c.hair, [
-        [1.14 * sc, 0.14,      1.14 * sc, 0, 3.36, 0],
-        [0.86 * sc, 0.52 * sc, 0.86 * sc, 0, 3.65, 0],
+        [1.14 * sc * hw, 0.14,      1.14 * sc, 0, hy,        0],
+        [0.86 * sc * hw, 0.52 * sc, 0.86 * sc, 0, hy + 0.29, 0],
     ]);
 }
 
 function _addCrown(group, color, sc) {
+    const hw = _bodyScale.headW ?? 1;
+    const cy = _Y.HEAD + 0.71 * (_bodyScale.headH ?? 1);
     _boxes(group, color, [
-        [0.98 * sc, 0.12,      0.98 * sc,  0,    3.36, 0],
-        [0.14,      0.28 * sc, 0.14,      -0.32, 3.50, 0],
-        [0.14,      0.36 * sc, 0.14,       0,    3.54, 0],
-        [0.14,      0.28 * sc, 0.14,       0.32, 3.50, 0],
+        [0.98 * sc * hw, 0.12,      0.98 * sc,  0,         cy,        0],
+        [0.14,           0.28 * sc, 0.14,      -0.32 * hw, cy + 0.14, 0],
+        [0.14,           0.36 * sc, 0.14,       0,         cy + 0.18, 0],
+        [0.14,           0.28 * sc, 0.14,       0.32 * hw, cy + 0.14, 0],
     ]);
 }
 
@@ -1121,14 +1880,15 @@ function _addArmorChest(group, color, sc) {
 }
 
 function _addGloves(color, pos) {
+    const aw = _bodyScale.armW ?? 0.50;
     const targets = [];
     if (pos !== 'right_hand' && _limbs.armL) targets.push({ arm: _limbs.armL, side: -1 });
     if (pos !== 'left_hand'  && _limbs.armR) targets.push({ arm: _limbs.armR, side: 1 });
     targets.forEach(({ arm, side }) => {
-        const glove = _box(0.50, 0.34, 0.50, color, side * 0.06, -1.05, 0.03);
+        const glove = _box(aw, 0.34, aw, color, side * 0.06, -1.05, 0.03);
         glove.rotation.set(0.05, -side * 0.07, -side * 0.05);
         arm.add(glove);
-        arm.add(_box(0.54, 0.12, 0.54, _lighten(color, 0.12), 0, -0.84, 0));
+        arm.add(_box(aw + 0.04, 0.12, aw + 0.04, _lighten(color, 0.12), 0, -0.84, 0));
     });
 }
 
@@ -1141,14 +1901,16 @@ function _addTattoos(group, tattoos, bx, bz) {
 
 function _placeTattoo(group, loc, color, sz, bx, bz) {
     const th = 0.05;
+    const armX = (_bodyScale.armW ?? 0.5) * 0.5 + 0.02;
+    const legX = (_bodyScale.legW ?? 0.44) * 0.5 + 0.02;
     switch (loc) {
         case 'chest':      group.add(_box(sz, sz, th, color, 0, 1.55, bz * 0.5 + 0.04));  break;
-        case 'left_arm':   (_limbs.armL ?? group).add(_box(th, sz, sz, color, -0.27, -0.5, 0)); break;
-        case 'right_arm':  (_limbs.armR ?? group).add(_box(th, sz, sz, color,  0.27, -0.5, 0)); break;
+        case 'left_arm':   (_limbs.armL ?? group).add(_box(th, sz, sz, color, -armX, -0.5, 0)); break;
+        case 'right_arm':  (_limbs.armR ?? group).add(_box(th, sz, sz, color,  armX, -0.5, 0)); break;
         case 'back':       group.add(_box(sz, sz, th, color, 0, 1.55, -(bz * 0.5 + 0.04))); break;
-        case 'left_leg':   (_limbs.legL ?? group).add(_box(th, sz * 0.85, sz * 0.6, color, -(0.21 * bx + 0.03), -0.5, 0.02)); break;
-        case 'right_leg':  (_limbs.legR ?? group).add(_box(th, sz * 0.85, sz * 0.6, color,   0.21 * bx + 0.03,  -0.5, 0.02)); break;
-        case 'neck':       group.add(_box(sz * 0.55, sz * 0.4, th, color, 0, 2.12, 0.34)); break;
+        case 'left_leg':   (_limbs.legL ?? group).add(_box(th, sz * 0.85, sz * 0.6, color, -legX, -0.5, 0.02)); break;
+        case 'right_leg':  (_limbs.legR ?? group).add(_box(th, sz * 0.85, sz * 0.6, color,  legX, -0.5, 0.02)); break;
+        case 'neck':       group.add(_box(sz * 0.55, sz * 0.4, th, color, 0, 2.12, bz * 0.5 + 0.03)); break;
         case 'face':       (_limbs.headGroup ?? group).add(_box(sz * 0.5, sz * 0.4, th, color, sz * 0.2, 2.68, 0.51)); break;
         case 'lower_back': group.add(_box(sz, sz * 0.5, th, color, 0, 0.9, -(bz * 0.5 + 0.04))); break;
     }
@@ -1156,24 +1918,72 @@ function _placeTattoo(group, loc, color, sz, bx, bz) {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
 
+const _BUILD_ALIASES = {
+    thin: 'skinny', slender: 'skinny', lanky: 'skinny', gaunt: 'skinny', wiry: 'skinny',
+    petite: 'slim', lean: 'slim',
+    buff: 'muscular', athletic: 'muscular', broad: 'muscular', heroic: 'muscular', brawny: 'muscular', jacked: 'muscular',
+    bulky: 'stocky', stout: 'stocky', burly: 'stocky',
+    chubby: 'fat', heavy: 'fat', rotund: 'fat', obese: 'fat', plump: 'fat', portly: 'fat',
+};
+
+const _BUILD_PROFILES = {
+    skinny:   { bx: 0.70, bz: 0.44, waistScale: 0.84, bellyDepth: 0,    armW: 0.33, legW: 0.29, headW: 0.90, headH: 1.0,  heightScale: 1.04 },
+    slim:     { bx: 0.84, bz: 0.52, waistScale: 0.92, bellyDepth: 0,    armW: 0.40, legW: 0.36, headW: 0.95, headH: 1.0,  heightScale: 1.02 },
+    medium:   { bx: 1.0,  bz: 0.62, waistScale: 1.0,  bellyDepth: 0,    armW: 0.50, legW: 0.44, headW: 1.0,  headH: 1.0,  heightScale: 1.0  },
+    muscular: { bx: 1.24, bz: 0.70, waistScale: 0.82, bellyDepth: 0,    armW: 0.58, legW: 0.50, headW: 1.02, headH: 1.0,  heightScale: 1.02 },
+    stocky:   { bx: 1.22, bz: 0.74, waistScale: 1.06, bellyDepth: 0.10, armW: 0.58, legW: 0.52, headW: 1.05, headH: 0.96, heightScale: 0.95 },
+    fat:      { bx: 1.38, bz: 0.86, waistScale: 1.14, bellyDepth: 0.22, armW: 0.64, legW: 0.58, headW: 1.10, headH: 0.96, heightScale: 0.96 },
+    tall:     { bx: 0.94, bz: 0.58, waistScale: 0.94, bellyDepth: 0,    armW: 0.46, legW: 0.42, headW: 0.96, headH: 1.02, heightScale: 1.08 },
+    short:    { bx: 0.90, bz: 0.58, waistScale: 1.02, bellyDepth: 0.04, armW: 0.46, legW: 0.42, headW: 1.04, headH: 0.98, heightScale: 0.90 },
+};
+
+function _normalizeBuild(rawBuild) {
+    const key = String(rawBuild ?? 'medium').toLowerCase().trim();
+    if (_BUILD_PROFILES[key]) return key;
+    if (_BUILD_ALIASES[key]) return _BUILD_ALIASES[key];
+    return 'medium';
+}
+
 function _buildScale(build) {
-    const s = ({ slim: 0.85, medium: 1, stocky: 1.2, tall: 1, short: 0.9 })[build] ?? 1;
-    return { bx: s, bz: 0.62 * (build === 'stocky' ? 1.1 : 1) };
+    const buildKey = _normalizeBuild(build);
+    return { buildKey, ..._BUILD_PROFILES[buildKey], hasShell: false };
+}
+
+function _hexToLinRgb(hex) {
+    if (THREE && (typeof hex !== 'string' || !hex.startsWith('#'))) {
+        const c = new THREE.Color(hex);
+        return [c.r, c.g, c.b];
+    }
+    let h = String(hex || '#808080').replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    const n = parseInt(h, 16);
+    if (Number.isNaN(n)) return [0.5, 0.5, 0.5];
+    const s2l = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return [s2l(((n >> 16) & 255) / 255), s2l(((n >> 8) & 255) / 255), s2l((n & 255) / 255)];
+}
+
+function _linRgbToHex(r, g, b) {
+    const clamp = v => Math.max(0, Math.min(1, v));
+    const l2s = v => (v <= 0.0031308 ? v * 12.92 : 1.055 * (v ** (1 / 2.4)) - 0.055);
+    const toByte = v => Math.round(l2s(clamp(v)) * 255).toString(16).padStart(2, '0');
+    return `#${toByte(r)}${toByte(g)}${toByte(b)}`;
 }
 
 function _lighten(hex, amt) {
-    const c = new THREE.Color(hex);
-    return `#${new THREE.Color(Math.min(c.r + amt, 1), Math.min(c.g + amt, 1), Math.min(c.b + amt, 1)).getHexString()}`;
+    const [r, g, b] = _hexToLinRgb(hex);
+    return _linRgbToHex(r + amt, g + amt, b + amt);
 }
 
 function _darken(hex, amt) {
-    const c = new THREE.Color(hex);
-    return `#${new THREE.Color(Math.max(c.r - amt, 0), Math.max(c.g - amt, 0), Math.max(c.b - amt, 0)).getHexString()}`;
+    const [r, g, b] = _hexToLinRgb(hex);
+    return _linRgbToHex(r - amt, g - amt, b - amt);
 }
 
 // Blend two colours: t=0 → a, t=1 → b
 function _mixColor(a, b, t) {
-    return `#${new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString()}`;
+    const [r1, g1, b1] = _hexToLinRgb(a);
+    const [r2, g2, b2] = _hexToLinRgb(b);
+    return _linRgbToHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
 }
 
 // ─── Drag rotation ────────────────────────────────────────────────────────

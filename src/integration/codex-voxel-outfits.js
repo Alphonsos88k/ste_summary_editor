@@ -11,7 +11,22 @@
  * @typedef {Object} BodyScale
  * @property {number} bx
  * @property {number} bz
+ * @property {number} [armW]
+ * @property {number} [legW]
+ * @property {number} [bellyDepth]
+ * @property {number} [waistScale]
  * @property {boolean} [hasShell]
+ */
+
+/**
+ * @typedef {Object} NormalizedScale
+ * @property {number} bx
+ * @property {number} bz
+ * @property {number} armW
+ * @property {number} legW
+ * @property {number} bellyDepth
+ * @property {number} waistScale
+ * @property {boolean} hasShell
  */
 
 /**
@@ -86,6 +101,23 @@ const _GROUND_THEMES = [
 // ─── Belt & 3D buckle ─────────────────────────────────────────────────────
 
 /**
+ * Normalize optional extended build fields so every shell helper sees consistent defaults.
+ * @param {BodyScale|null|undefined} bodyScale
+ * @returns {NormalizedScale}
+ */
+function _normalizeScale(bodyScale) {
+    return {
+        bx: bodyScale?.bx ?? 1,
+        bz: bodyScale?.bz ?? 0.62,
+        armW: bodyScale?.armW ?? 0.5,
+        legW: bodyScale?.legW ?? 0.44,
+        bellyDepth: bodyScale?.bellyDepth ?? 0,
+        waistScale: bodyScale?.waistScale ?? 1,
+        hasShell: Boolean(bodyScale?.hasShell),
+    };
+}
+
+/**
  * Pick a high-contrast metallic buckle color for the given belt color.
  * @param {string} beltColor
  * @param {VoxelCtx} ctx
@@ -103,28 +135,30 @@ function _pickBuckleColor(beltColor, ctx) {
 }
 
 /**
- * Add a waist belt strictly outside the torso with a 3D framed front buckle
- * and recessed inner block.
+ * Add a waist belt strictly outside the torso (and belly) with a 3D framed
+ * front buckle and recessed inner block.
  * @param {any} group
  * @param {string} color
  * @param {BodyScale} bodyScale
  * @param {VoxelCtx} ctx
  */
 export function addBeltWithBuckle(group, color, bodyScale, ctx) {
-    const bx = bodyScale?.bx ?? 1;
-    const bz = bodyScale?.bz ?? 0.62;
-    const hasShell = Boolean(bodyScale?.hasShell);
-    const beltW = hasShell ? bx + 0.2 : bx + 0.12;
-    const beltD = hasShell ? bz + 0.22 : bz + 0.12;
+    const { bx, bz, bellyDepth, waistScale, hasShell } = _normalizeScale(bodyScale);
+    const waistBx = bx * waistScale;
+    const frontOffset = bz * 0.5 + bellyDepth;
+    const beltW = waistBx + (hasShell ? 0.2 : 0.12);
+    const beltPad = hasShell ? 0.22 : 0.148;
+    const beltD = bz + bellyDepth + beltPad;
+    const beltZ = bellyDepth * 0.5;
     const beltCol = color || '#4a2a10';
     const buckleCol = _pickBuckleColor(beltCol, ctx);
     const recessCol = ctx.darken(beltCol, 0.22);
-    const bzFront = hasShell ? bz * 0.5 + 0.13 : bz * 0.5 + 0.07;
+    const bzFront = frontOffset + (hasShell ? 0.13 : 0.08);
     const recessZ = bzFront - 0.002;
     const prongZ = bzFront + 0.015;
 
-    // Waist band strictly outside torso (and outside outfit shells when hasShell is set)
-    group.add(ctx.box(beltW, 0.22, beltD, beltCol, 0, 0.88, 0));
+    // Waist band strictly outside torso, belly, and outfit shells
+    group.add(ctx.box(beltW, 0.22, beltD, beltCol, 0, 0.88, beltZ));
 
     // 4-bar 3D front buckle frame
     ctx.boxes(group, buckleCol, [
@@ -157,71 +191,92 @@ function _coatColor(colors, ctx) {
 }
 
 /**
+ * Add sized arm sleeves (`armW + 0.045`) and cuffs (`armW + 0.075`) to both arms.
+ * @param {CharacterLimbs} limbs
+ * @param {string} sleeveCol
+ * @param {string} cuffCol
+ * @param {number} sleeveH
+ * @param {number} armW
+ * @param {VoxelCtx} ctx
+ */
+function _addArmSleevesAndCuffs(limbs, sleeveCol, cuffCol, sleeveH, armW, ctx) {
+    const sleeveW = armW + 0.045;
+    const cuffW = armW + 0.075;
+    for (const arm of [limbs?.armL, limbs?.armR]) {
+        if (!arm) continue;
+        arm.add(ctx.box(sleeveW, sleeveH, sleeveW, sleeveCol, 0, -0.3, 0));
+        arm.add(ctx.box(cuffW, 0.09, cuffW, cuffCol, 0, -0.66, 0));
+    }
+}
+
+/**
  * Add open jacket / coat shells, sleeves, hem flaps, and lapels/shearling trim.
  * @param {any} group
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} spec
- * @param {BodyScale} scale
+ * @param {NormalizedScale} scale
  * @param {VoxelCtx} ctx
  */
 function _addOpenJacket(group, limbs, spec, scale, ctx) {
     const c = spec?.colors ?? {};
-    const { bx, bz } = scale;
+    const { bx, bz, armW, bellyDepth, waistScale } = scale;
+    const waistBx = bx * waistScale;
+    const frontOffset = bz * 0.5 + bellyDepth;
     const coatCol = _coatColor(c, ctx);
     const coatDark = ctx.darken(coatCol, 0.08);
     const coatLight = ctx.lighten(coatCol, 0.08);
     const hasBelly = Boolean(spec?.zones?.belly || c.zones?.belly);
     const shearling = '#f4ede0';
-    const frontZ = bz * 0.5 + 0.045;
+    const frontZ = frontOffset + 0.045;
+    const sideX = Math.max(bx, waistBx) * 0.5 + 0.005;
+    const sideD = bz + bellyDepth + 0.05;
+    const sideZ = bellyDepth * 0.5;
 
     // Front panels at ±(bx * 0.29) leaving center shirt/belly strip open
     for (const side of [-1, 1]) {
         group.add(ctx.box(bx * 0.36, 1.12, 0.07, coatCol, side * bx * 0.29, 1.4, frontZ));
-        // Side wrap panel (non-coplanar y & x vs front and back panels)
-        group.add(ctx.box(0.1, 1.08, bz + 0.05, coatCol, side * (bx * 0.5 + 0.005), 1.41, 0));
+        // Side wrap panel bridging back and protruding front belly
+        group.add(ctx.box(0.1, 1.08, sideD, coatCol, side * sideX, 1.41, sideZ));
         // Lower front & side coat hem flaps flaring outward
-        const flap = ctx.box(bx * 0.38, 0.34, 0.07, coatDark, side * bx * 0.3, 0.68, bz * 0.5 + 0.055);
+        const flap = ctx.box(waistBx * 0.38, 0.34, 0.07, coatDark, side * waistBx * 0.3, 0.68, frontOffset + 0.055);
         group.add(ctx.rotBox(flap, [-0.07, 0, side * 0.06]));
-        const sideFlap = ctx.box(0.1, 0.32, bz + 0.04, coatDark, side * (bx * 0.5 + 0.005), 0.67, 0);
+        const sideFlap = ctx.box(0.1, 0.32, bz + bellyDepth + 0.04, coatDark, side * (waistBx * 0.5 + 0.005), 0.67, sideZ);
         group.add(ctx.rotBox(sideFlap, [0, 0, side * 0.06]));
         // Angled lapel wing (V-open toward collar)
-        const lapel = ctx.box(0.18, 0.38, 0.06, coatLight, side * bx * 0.16, 1.84, bz * 0.5 + 0.095);
+        const lapel = ctx.box(Math.min(0.18, bx * 0.2), 0.38, 0.06, coatLight, side * bx * 0.18, 1.84, frontOffset + 0.095);
         group.add(ctx.rotBox(lapel, [0.06, -side * 0.12, -side * 0.24]));
     }
 
     // Back coat panel + rear tail flap + rear collar
     group.add(ctx.box(bx + 0.08, 1.14, 0.07, coatDark, 0, 1.4, -(bz * 0.5 + 0.04)));
-    group.add(ctx.rotBox(ctx.box(bx + 0.12, 0.38, 0.07, coatDark, 0, 0.66, -(bz * 0.5 + 0.062)), [0.08, 0, 0]));
+    group.add(ctx.rotBox(ctx.box(waistBx + 0.12, 0.38, 0.07, coatDark, 0, 0.66, -(bz * 0.5 + 0.062)), [0.08, 0, 0]));
     group.add(ctx.box(bx * 0.72, 0.16, 0.08, coatLight, 0, 2.04, -(bz * 0.5 + 0.02)));
 
-    // Jacket sleeves on armL / armR
+    // Jacket sleeves on armL / armR scaled to armW
     const cuffCol = hasBelly ? shearling : coatDark;
-    for (const arm of [limbs?.armL, limbs?.armR]) {
-        if (!arm) continue;
-        arm.add(ctx.box(0.54, 0.76, 0.54, coatCol, 0, -0.3, 0));
-        arm.add(ctx.box(0.56, 0.09, 0.56, cuffCol, 0, -0.66, 0));
-    }
+    _addArmSleevesAndCuffs(limbs, coatCol, cuffCol, 0.76, armW, ctx);
 
     // Fluffy cream/ivory shearling collar trim when belly zone is present
     if (hasBelly) {
-        _addShearlingCollar(group, bx, bz, shearling, ctx);
+        _addShearlingCollar(group, scale, shearling, ctx);
     }
 }
 
 /**
  * Add fluffy cream/ivory shearling collar trim for open winter coats.
  * @param {any} group
- * @param {number} bx
- * @param {number} bz
+ * @param {NormalizedScale} scale
  * @param {string} shearling
  * @param {VoxelCtx} ctx
  */
-function _addShearlingCollar(group, bx, bz, shearling, ctx) {
+function _addShearlingCollar(group, scale, shearling, ctx) {
+    const { bx, bz, bellyDepth } = scale;
+    const frontOffset = bz * 0.5 + bellyDepth;
     const shade = ctx.darken(shearling, 0.05);
     for (const side of [-1, 1]) {
-        const frontTrim = ctx.box(0.2, 0.32, 0.08, shearling, side * bx * 0.17, 1.9, bz * 0.5 + 0.115);
+        const frontTrim = ctx.box(0.2, 0.32, 0.08, shearling, side * bx * 0.17, 1.9, frontOffset + 0.115);
         group.add(ctx.rotBox(frontTrim, [0.05, -side * 0.1, -side * 0.24]));
-        group.add(ctx.box(0.22, 0.18, bz * 0.65, shearling, side * bx * 0.36, 2.07, 0.02));
+        group.add(ctx.box(0.22, 0.18, (bz + bellyDepth) * 0.65, shearling, side * bx * 0.36, 2.07, bellyDepth * 0.25 + 0.02));
     }
     group.add(ctx.box(bx * 0.78, 0.18, 0.16, shade, 0, 2.09, -(bz * 0.5 - 0.01)));
 }
@@ -230,69 +285,80 @@ function _addShearlingCollar(group, bx, bz, shearling, ctx) {
  * Add twin front & back suspender straps with metallic clips above the belt.
  * @param {any} group
  * @param {Record<string, any>} colors
- * @param {BodyScale} scale
+ * @param {NormalizedScale} scale
  * @param {VoxelCtx} ctx
  */
 function _addSuspenders(group, colors, scale, ctx) {
-    const { bx, bz } = scale;
+    const { bx, bz, bellyDepth } = scale;
+    const frontOffset = bz * 0.5 + bellyDepth;
     const rawStrap = colors.suspenders || colors.accent || '#6a4020';
     const strapCol = rawStrap === colors.shirt ? ctx.darken(rawStrap, 0.18) : rawStrap;
     const clipCol = '#c8ced8';
-    const strapZ = bz * 0.5 + 0.045;
-    const clipZ = bz * 0.5 + 0.05;
+    const frontStrapZ = frontOffset + 0.045;
+    const backStrapZ = -(bz * 0.5 + 0.045);
+    const frontClipZ = frontOffset + 0.05;
+    const backClipZ = -(bz * 0.5 + 0.05);
 
     for (const side of [-1, 1]) {
         const sx = side * bx * 0.22;
-        group.add(ctx.box(0.11, 1.14, 0.05, strapCol, sx, 1.43, strapZ));
-        group.add(ctx.box(0.11, 1.14, 0.05, strapCol, sx, 1.43, -strapZ));
-        group.add(ctx.box(0.09, 0.16, bz + 0.11, strapCol, sx, 2.04, 0));
-        // Metallic clip blocks just above belt (y = 1.0)
-        group.add(ctx.box(0.13, 0.11, 0.07, clipCol, sx, 1.0, clipZ));
-        group.add(ctx.box(0.13, 0.11, 0.07, clipCol, sx, 1.0, -clipZ));
+        group.add(ctx.box(0.11, 1.0, 0.05, strapCol, sx, 1.5, frontStrapZ));
+        group.add(ctx.box(0.11, 1.0, 0.05, strapCol, sx, 1.5, backStrapZ));
+        group.add(ctx.box(0.09, 0.16, bz + bellyDepth + 0.11, strapCol, sx, 2.04, bellyDepth * 0.5));
+        // Metallic clip blocks just above belt (y = 1.01)
+        group.add(ctx.box(0.13, 0.11, 0.07, clipCol, sx, 1.01, frontClipZ));
+        group.add(ctx.box(0.13, 0.11, 0.07, clipCol, sx, 1.01, backClipZ));
     }
     group.add(ctx.box(0.26, 0.16, 0.04, ctx.darken(strapCol, 0.1), 0, 1.54, -(bz * 0.5 + 0.047)));
 }
 
 /**
- * Add beveled breastplate, emblem core, waist tasset plates, and arm guards.
+ * Add beveled breastplate, emblem core, waist tasset plates, and gauntlet bracers.
  * @param {any} group
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} colors
- * @param {BodyScale} scale
+ * @param {NormalizedScale} scale
  * @param {VoxelCtx} ctx
  */
 function _addArmorOutfit(group, limbs, colors, scale, ctx) {
-    const { bx, bz } = scale;
+    const { bx, bz, armW, bellyDepth, waistScale } = scale;
+    const waistBx = bx * waistScale;
+    const frontOffset = bz * 0.5 + bellyDepth;
     const plateCol = colors.armor || colors.accent || '#8c96a4';
     const plateDark = ctx.darken(plateCol, 0.12);
     const plateLight = ctx.lighten(plateCol, 0.1);
     const emblemCol = colors.accent && colors.accent !== plateCol ? colors.accent : '#d8b040';
-    const chestZ = bz * 0.5 + 0.04;
+    const chestZ = frontOffset + 0.04;
 
     // Breastplate + beveled upper step + backplate + gorget
     group.add(ctx.box(bx + 0.08, 0.84, 0.08, plateCol, 0, 1.54, chestZ));
-    group.add(ctx.box(bx * 0.78, 0.44, 0.06, plateLight, 0, 1.66, bz * 0.5 + 0.07));
+    group.add(ctx.box(bx * 0.78, 0.44, 0.06, plateLight, 0, 1.66, frontOffset + 0.07));
     group.add(ctx.box(bx + 0.08, 0.84, 0.07, plateDark, 0, 1.54, -(bz * 0.5 + 0.035)));
-    group.add(ctx.box(bx * 0.76, 0.13, bz + 0.1, plateLight, 0, 2.02, 0));
+    group.add(ctx.box(bx * 0.76, 0.13, bz + bellyDepth + 0.1, plateLight, 0, 2.02, bellyDepth * 0.5));
 
     // Diamond emblem frame + core
-    const diamond = ctx.box(0.25, 0.25, 0.04, ctx.darken(emblemCol, 0.15), 0, 1.66, bz * 0.5 + 0.105);
+    const diamond = ctx.box(0.25, 0.25, 0.04, ctx.darken(emblemCol, 0.15), 0, 1.66, frontOffset + 0.105);
     group.add(ctx.rotBox(diamond, [0, 0, Math.PI / 4]));
-    group.add(ctx.box(0.14, 0.14, 0.04, emblemCol, 0, 1.66, bz * 0.5 + 0.12));
+    group.add(ctx.box(0.14, 0.14, 0.04, emblemCol, 0, 1.66, frontOffset + 0.12));
 
     // Front, side, and rear waist tasset plates
     for (const side of [-1, 1]) {
-        const frontTasset = ctx.box(bx * 0.38, 0.34, 0.06, plateDark, side * bx * 0.27, 0.72, bz * 0.5 + 0.055);
+        const frontTasset = ctx.box(waistBx * 0.38, 0.34, 0.06, plateDark, side * waistBx * 0.27, 0.72, frontOffset + 0.055);
         group.add(ctx.rotBox(frontTasset, [-0.12, 0, side * 0.06]));
-        const trimTasset = ctx.box(bx * 0.34, 0.1, 0.05, plateCol, side * bx * 0.28, 0.58, bz * 0.5 + 0.085);
+        const trimTasset = ctx.box(waistBx * 0.34, 0.1, 0.05, plateCol, side * waistBx * 0.28, 0.58, frontOffset + 0.085);
         group.add(ctx.rotBox(trimTasset, [-0.12, 0, side * 0.06]));
-        const sideTasset = ctx.box(0.06, 0.36, bz * 0.76, plateDark, side * (bx * 0.5 + 0.05), 0.72, 0);
+        const sideTasset = ctx.box(0.06, 0.36, (bz + bellyDepth) * 0.76, plateDark, side * (waistBx * 0.5 + 0.05), 0.72, bellyDepth * 0.5);
         group.add(ctx.rotBox(sideTasset, [0, 0, side * 0.1]));
     }
-    group.add(ctx.rotBox(ctx.box(bx * 0.88, 0.34, 0.06, plateDark, 0, 0.72, -(bz * 0.5 + 0.055)), [0.12, 0, 0]));
+    group.add(ctx.rotBox(ctx.box(waistBx * 0.88, 0.34, 0.06, plateDark, 0, 0.72, -(bz * 0.5 + 0.055)), [0.12, 0, 0]));
 
+    // Upper arm guards + forearm gauntlet bracers scaled to armW
+    const sleeveW = armW + 0.045;
+    const cuffW = armW + 0.075;
     for (const arm of [limbs?.armL, limbs?.armR]) {
-        if (arm) arm.add(ctx.box(0.55, 0.32, 0.55, plateCol, 0, -0.38, 0));
+        if (!arm) continue;
+        arm.add(ctx.box(sleeveW, 0.34, sleeveW, plateCol, 0, -0.28, 0));
+        arm.add(ctx.box(cuffW, 0.3, cuffW, plateDark, 0, -0.64, 0));
+        arm.add(ctx.box(armW + 0.092, 0.06, armW + 0.092, plateLight, 0, -0.75, 0));
     }
 }
 
@@ -301,45 +367,95 @@ function _addArmorOutfit(group, limbs, colors, scale, ctx) {
  * @param {any} group
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} colors
- * @param {BodyScale} scale
+ * @param {NormalizedScale} scale
  * @param {boolean} isHoodie
  * @param {VoxelCtx} ctx
  */
 function _addHoodieOrTunic(group, limbs, colors, scale, isHoodie, ctx) {
-    const { bx, bz } = scale;
+    const { bx, bz, armW, bellyDepth, waistScale } = scale;
+    const waistBx = bx * waistScale;
+    const frontOffset = bz * 0.5 + bellyDepth;
     const baseCol = colors.shirt || '#35b3cc';
     const shadeDark = ctx.darken(baseCol, 0.1);
     const shadeLight = ctx.lighten(baseCol, 0.1);
     const trimCol = isHoodie ? shadeLight : colors.accent || shadeLight;
 
     // Lower tunic skirt / hem band + contrasting bottom trim
-    group.add(ctx.box(bx + 0.1, 0.36, bz + 0.1, shadeDark, 0, 0.72, 0));
-    group.add(ctx.box(bx + 0.12, 0.08, bz + 0.12, trimCol, 0, 0.55, 0));
+    group.add(ctx.box(waistBx + 0.1, 0.36, bz + bellyDepth + 0.1, shadeDark, 0, 0.72, bellyDepth * 0.5));
+    group.add(ctx.box(waistBx + 0.12, 0.08, bz + bellyDepth + 0.12, trimCol, 0, 0.55, bellyDepth * 0.5));
 
-    // Long sleeves + ribbed cuffs on armL / armR
-    for (const arm of [limbs?.armL, limbs?.armR]) {
-        if (!arm) continue;
-        arm.add(ctx.box(0.54, 0.72, 0.54, baseCol, 0, -0.3, 0));
-        arm.add(ctx.box(0.56, 0.09, 0.56, shadeDark, 0, -0.66, 0));
-    }
+    // Long sleeves + ribbed cuffs on armL / armR scaled to armW
+    _addArmSleevesAndCuffs(limbs, baseCol, shadeDark, 0.72, armW, ctx);
 
     // Front kangaroo pocket + angled pocket welts
-    group.add(ctx.box(bx * 0.58, 0.3, 0.07, shadeLight, 0, 1.04, bz * 0.5 + 0.04));
+    group.add(ctx.box(bx * 0.58, 0.3, 0.07, shadeLight, 0, 1.04, frontOffset + 0.04));
     for (const side of [-1, 1]) {
-        const welt = ctx.box(0.06, 0.24, 0.06, shadeDark, side * bx * 0.3, 1.03, bz * 0.5 + 0.052);
+        const welt = ctx.box(0.06, 0.24, 0.06, shadeDark, side * bx * 0.3, 1.03, frontOffset + 0.052);
         group.add(ctx.rotBox(welt, [0, 0, side * 0.22]));
-        group.add(ctx.box(0.18, 0.18, bz * 0.72, baseCol, side * bx * 0.38, 2.05, 0));
+        group.add(ctx.box(0.18, 0.18, (bz + bellyDepth) * 0.72, baseCol, side * bx * 0.38, 2.05, bellyDepth * 0.3));
     }
 
     // Rolled neck cowl + back hood fold
     const cowlY = ctx.Y?.COLLAR ?? _DEFAULT_Y.COLLAR;
-    group.add(ctx.rotBox(ctx.box(bx * 0.78, 0.18, 0.16, shadeLight, 0, cowlY, bz * 0.5 - 0.02), [0.12, 0, 0]));
+    group.add(ctx.rotBox(ctx.box(bx * 0.78, 0.18, 0.16, shadeLight, 0, cowlY, bz * 0.5 + bellyDepth * 0.35 - 0.02), [0.12, 0, 0]));
     group.add(ctx.rotBox(ctx.box(bx * 0.84, 0.24, 0.24, shadeDark, 0, cowlY - 0.02, -(bz * 0.5 + 0.06)), [-0.18, 0, 0]));
 
     if (isHoodie) {
         const cordCol = colors.accent || '#ece8de';
-        group.add(ctx.box(0.04, 0.24, 0.03, cordCol, -0.14, 1.84, bz * 0.5 + 0.045));
-        group.add(ctx.box(0.04, 0.24, 0.03, cordCol, 0.14, 1.84, bz * 0.5 + 0.045));
+        group.add(ctx.box(0.04, 0.24, 0.03, cordCol, -0.14, 1.84, frontOffset + 0.045));
+        group.add(ctx.box(0.04, 0.24, 0.03, cordCol, 0.14, 1.84, frontOffset + 0.045));
+    }
+}
+
+/**
+ * Add stylized 3D tunic layering when outfit_style is empty on medium/high tiers:
+ * layered waist shirt fold + hem lip, V-collar placket, rolled sleeve cuffs, and trouser cuffs.
+ * @param {any} group
+ * @param {CharacterLimbs} limbs
+ * @param {Record<string, any>} spec
+ * @param {NormalizedScale} scale
+ * @param {VoxelCtx} ctx
+ */
+function _addStylizedTunicDetails(group, limbs, spec, scale, ctx) {
+    const c = spec?.colors ?? {};
+    const { bx, bz, armW, legW, bellyDepth, waistScale } = scale;
+    const waistBx = bx * waistScale;
+    const frontOffset = bz * 0.5 + bellyDepth;
+    const shirtCol = c.shirt || '#35b3cc';
+    const pantsCol = c.pants || '#6a4a9a';
+    const shirtDark = ctx.darken(shirtCol, 0.1);
+    const shirtLight = ctx.lighten(shirtCol, 0.14);
+
+    // Layered waist shirt fold + subtle under-hem lip
+    group.add(ctx.box(waistBx + 0.09, 0.15, bz + bellyDepth + 0.09, shirtDark, 0, 0.77, bellyDepth * 0.5));
+    group.add(ctx.box(waistBx + 0.05, 0.07, bz + bellyDepth + 0.05, shirtLight, 0, 0.68, bellyDepth * 0.5));
+
+    // Tailored front V-collar placket + angled collar fold tabs
+    group.add(ctx.box(0.14, 0.24, 0.045, shirtLight, 0, 1.88, frontOffset + 0.024));
+    for (const side of [-1, 1]) {
+        const tab = ctx.box(0.16, 0.11, 0.045, shirtLight, side * bx * 0.16, 1.96, frontOffset + 0.032);
+        group.add(ctx.rotBox(tab, [0.06, 0, -side * 0.22]));
+    }
+
+    // Rolled sleeve cuffs + sized sleeve shells on armL / armR
+    const sleeveW = armW + 0.045;
+    const cuffW = armW + 0.075;
+    const sleeveCol = ctx.lighten(shirtCol, 0.04);
+    for (const arm of [limbs?.armL, limbs?.armR]) {
+        if (!arm) continue;
+        arm.add(ctx.box(sleeveW, 0.56, sleeveW, sleeveCol, 0, -0.26, 0));
+        arm.add(ctx.box(cuffW, 0.1, cuffW, shirtLight, 0, -0.56, 0));
+    }
+
+    // Folded trouser cuffs on legL / legR (stagger above ankle when footwear adds its own cuff)
+    const shoesStyle = (c.shoes_style ?? spec?.shoes_style ?? '').toLowerCase();
+    const hasFootwearCuff = /sneaker|boot|hoof|hooves|paw/.test(shoesStyle);
+    const legCuffW = legW * 1.08;
+    const legCuffD = Math.max(0.8 * bz, legW) + 0.07;
+    const legCuffY = hasFootwearCuff ? -0.88 : -1.06;
+    const pantCuffCol = ctx.darken(pantsCol, 0.12);
+    for (const leg of [limbs?.legL, limbs?.legR]) {
+        if (leg) leg.add(ctx.box(legCuffW, 0.11, legCuffD, pantCuffCol, 0, legCuffY, 0));
     }
 }
 
@@ -347,23 +463,27 @@ function _addHoodieOrTunic(group, limbs, colors, scale, isHoodie, ctx) {
  * Add sneaker soles, tongue/lace strips, and trouser cuff rings to legs.
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} colors
- * @param {BodyScale} scale
+ * @param {NormalizedScale} scale
  * @param {VoxelCtx} ctx
  */
 function _addSneakers(limbs, colors, scale, ctx) {
-    const { bx, bz } = scale;
+    const { bz, legW } = scale;
+    const soleW = legW * 1.15;
+    const cuffW = legW * 1.08;
+    const cuffD = Math.max(0.8 * bz, legW) + 0.07;
+    const legRatio = legW / 0.44;
     const soleCol = '#f2f0ea';
     const tongueCol = ctx.lighten(colors.shoes || '#333333', 0.14);
     const cuffCol = ctx.darken(colors.pants || '#2a2a4a', 0.1);
 
     for (const leg of [limbs?.legL, limbs?.legR]) {
         if (!leg) continue;
-        leg.add(ctx.box(0.54 * bx, 0.09, 0.76, soleCol, 0, -1.355, 0.05));
-        leg.add(ctx.box(0.5 * bx, 0.11, 0.13, soleCol, 0, -1.32, 0.36));
-        leg.add(ctx.rotBox(ctx.box(0.24 * bx, 0.16, 0.08, tongueCol, 0, -1.14, 0.24), [-0.25, 0, 0]));
-        leg.add(ctx.box(0.26 * bx, 0.04, 0.06, soleCol, 0, -1.17, 0.278));
-        leg.add(ctx.box(0.26 * bx, 0.04, 0.06, soleCol, 0, -1.23, 0.326));
-        leg.add(ctx.box(0.48 * bx, 0.12, 0.8 * bz + 0.07, cuffCol, 0, -1.06, 0));
+        leg.add(ctx.box(soleW, 0.088, 0.76, soleCol, 0, -1.354, 0.05));
+        leg.add(ctx.box(legW * 1.08, 0.11, 0.13, soleCol, 0, -1.318, 0.36));
+        leg.add(ctx.rotBox(ctx.box(0.24 * legRatio, 0.16, 0.08, tongueCol, 0, -1.14, 0.24), [-0.25, 0, 0]));
+        leg.add(ctx.box(0.26 * legRatio, 0.04, 0.06, soleCol, 0, -1.17, 0.278));
+        leg.add(ctx.box(0.26 * legRatio, 0.04, 0.06, soleCol, 0, -1.23, 0.326));
+        leg.add(ctx.box(cuffW, 0.12, cuffD, cuffCol, 0, -1.06, 0));
     }
 }
 
@@ -371,23 +491,25 @@ function _addSneakers(limbs, colors, scale, ctx) {
  * Add cloven hoof toe/notch geometry and furry fetlock cuffs to legs.
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} spec
- * @param {BodyScale} scale
+ * @param {NormalizedScale} scale
  * @param {VoxelCtx} ctx
  */
 function _addHooves(limbs, spec, scale, ctx) {
     const c = spec?.colors ?? {};
-    const { bx, bz } = scale;
+    const { bz, legW } = scale;
+    const cuffW = legW * 1.08;
+    const cuffD = Math.max(0.8 * bz, legW) + 0.1;
     const hoofCol = c.shoes || '#1a0a04';
     const toeCol = ctx.darken(hoofCol, 0.05);
     const fetlockCol = spec?.zones?.belly || ctx.lighten(c.skin || c.hair || '#8a5a2a', 0.08);
 
     for (const leg of [limbs?.legL, limbs?.legR]) {
         if (!leg) continue;
-        leg.add(ctx.box(0.21 * bx, 0.22, 0.12, toeCol, -0.13 * bx, -1.285, 0.37));
-        leg.add(ctx.box(0.21 * bx, 0.22, 0.12, toeCol, 0.13 * bx, -1.285, 0.37));
-        leg.add(ctx.box(0.08 * bx, 0.23, 0.06, '#090503', 0, -1.278, 0.39));
-        leg.add(ctx.box(0.22 * bx, 0.12, 0.08, hoofCol, 0, -1.2, -0.31));
-        leg.add(ctx.box(0.5 * bx, 0.18, 0.8 * bz + 0.1, fetlockCol, 0, -1.08, 0.01));
+        leg.add(ctx.box(legW * 0.44, 0.22, 0.12, toeCol, -legW * 0.3, -1.285, 0.37));
+        leg.add(ctx.box(legW * 0.44, 0.22, 0.12, toeCol, legW * 0.3, -1.285, 0.37));
+        leg.add(ctx.box(legW * 0.17, 0.23, 0.06, '#090503', 0, -1.278, 0.39));
+        leg.add(ctx.box(legW * 0.48, 0.12, 0.08, hoofCol, 0, -1.2, -0.31));
+        leg.add(ctx.box(cuffW, 0.18, cuffD, fetlockCol, 0, -1.08, 0.01));
     }
 }
 
@@ -395,12 +517,15 @@ function _addHooves(limbs, spec, scale, ctx) {
  * Add tiered animal toe pads, claws, and padded paw cuffs to legs.
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} spec
- * @param {BodyScale} scale
+ * @param {NormalizedScale} scale
  * @param {VoxelCtx} ctx
  */
 function _addPaws(limbs, spec, scale, ctx) {
     const c = spec?.colors ?? {};
-    const { bx, bz } = scale;
+    const { bz, legW } = scale;
+    const cuffW = legW * 1.08;
+    const cuffD = Math.max(0.8 * bz, legW) + 0.1;
+    const legRatio = legW / 0.44;
     const pawCol = c.shoes || c.skin || '#8a5a2a';
     const outerCol = ctx.darken(pawCol, 0.05);
     const clawCol = ctx.darken(pawCol, 0.18);
@@ -408,13 +533,13 @@ function _addPaws(limbs, spec, scale, ctx) {
 
     for (const leg of [limbs?.legL, limbs?.legR]) {
         if (!leg) continue;
-        leg.add(ctx.box(0.13 * bx, 0.16, 0.12, pawCol, 0, -1.316, 0.405));
-        leg.add(ctx.box(0.12 * bx, 0.14, 0.1, outerCol, -0.16 * bx, -1.324, 0.39));
-        leg.add(ctx.box(0.12 * bx, 0.14, 0.1, outerCol, 0.16 * bx, -1.324, 0.39));
-        leg.add(ctx.box(0.06 * bx, 0.06, 0.04, clawCol, 0, -1.355, 0.465));
-        leg.add(ctx.box(0.055 * bx, 0.055, 0.04, clawCol, -0.16 * bx, -1.355, 0.445));
-        leg.add(ctx.box(0.055 * bx, 0.055, 0.04, clawCol, 0.16 * bx, -1.355, 0.445));
-        leg.add(ctx.box(0.5 * bx, 0.18, 0.8 * bz + 0.1, cuffCol, 0, -1.08, 0.01));
+        leg.add(ctx.box(0.13 * legRatio, 0.16, 0.12, pawCol, 0, -1.316, 0.405));
+        leg.add(ctx.box(0.12 * legRatio, 0.14, 0.1, outerCol, -0.16 * legRatio, -1.324, 0.39));
+        leg.add(ctx.box(0.12 * legRatio, 0.14, 0.1, outerCol, 0.16 * legRatio, -1.324, 0.39));
+        leg.add(ctx.box(0.06 * legRatio, 0.06, 0.04, clawCol, 0, -1.355, 0.465));
+        leg.add(ctx.box(0.055 * legRatio, 0.055, 0.04, clawCol, -0.16 * legRatio, -1.355, 0.445));
+        leg.add(ctx.box(0.055 * legRatio, 0.055, 0.04, clawCol, 0.16 * legRatio, -1.355, 0.445));
+        leg.add(ctx.box(cuffW, 0.18, cuffD, cuffCol, 0, -1.08, 0.01));
     }
 }
 
@@ -422,11 +547,14 @@ function _addPaws(limbs, spec, scale, ctx) {
  * Add folded boot cuffs and heavy soles to legs.
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} colors
- * @param {BodyScale} scale
+ * @param {NormalizedScale} scale
  * @param {VoxelCtx} ctx
  */
 function _addBoots(limbs, colors, scale, ctx) {
-    const { bx, bz } = scale;
+    const { bz, legW } = scale;
+    const soleW = legW * 1.15;
+    const cuffW = legW * 1.08;
+    const cuffD = Math.max(0.8 * bz, legW) + 0.07;
     const bootCol = colors.shoes || '#4a2c14';
     const cuffCol = ctx.lighten(bootCol, 0.1);
     const soleCol = ctx.darken(bootCol, 0.15);
@@ -437,10 +565,10 @@ function _addBoots(limbs, colors, scale, ctx) {
 
     for (const { leg, side } of legSpecs) {
         if (!leg) continue;
-        leg.add(ctx.box(0.5 * bx, 0.24, 0.8 * bz + 0.07, bootCol, 0, -1.02, 0.01));
-        leg.add(ctx.box(0.54 * bx, 0.18, 0.8 * bz + 0.12, cuffCol, 0, -1.08, 0.02));
-        leg.add(ctx.box(0.05, 0.07, 0.1, '#d8b040', side * 0.275 * bx, -1.08, 0.02));
-        leg.add(ctx.box(0.53 * bx, 0.08, 0.75, soleCol, 0, -1.36, 0.05));
+        leg.add(ctx.box(legW * 1.04, 0.24, cuffD, bootCol, 0, -1.02, 0.01));
+        leg.add(ctx.box(cuffW, 0.18, cuffD + 0.05, cuffCol, 0, -1.08, 0.02));
+        leg.add(ctx.box(0.05, 0.07, 0.1, '#d8b040', side * (cuffW * 0.5 + 0.012), -1.08, 0.02));
+        leg.add(ctx.box(soleW, 0.08, 0.75, soleCol, 0, -1.356, 0.05));
     }
 }
 
@@ -448,7 +576,7 @@ function _addBoots(limbs, colors, scale, ctx) {
  * Dispatch footwear shell creation based on tier and shoes_style.
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} spec
- * @param {BodyScale} scale
+ * @param {NormalizedScale} scale
  * @param {VoxelCtx} ctx
  */
 function _addFootwear(limbs, spec, scale, ctx) {
@@ -474,6 +602,131 @@ function _addFootwear(limbs, spec, scale, ctx) {
 }
 
 /**
+ * Resolve glove leather/gauntlet base color from accessories or outfit palette.
+ * @param {Record<string, any>} spec
+ * @param {string} outfit
+ * @param {VoxelCtx} ctx
+ * @returns {string}
+ */
+function _resolveGloveColor(spec, outfit, ctx) {
+    const accs = Array.isArray(spec?.accessories) ? spec.accessories : [];
+    const gloveAcc = accs.find(a => (typeof a === 'object' && a?.type?.toLowerCase() === 'gloves'));
+    if (gloveAcc?.color) return gloveAcc.color;
+    const c = spec?.colors ?? {};
+    if (outfit.includes('armor') || outfit.includes('knight')) {
+        return ctx.darken(c.armor || c.accent || '#8c96a4', 0.12);
+    }
+    if (c.gloves) return c.gloves;
+    if (c.shoes && c.shoes !== c.skin) return ctx.darken(c.shoes, 0.04);
+    return '#3e2a1c';
+}
+
+/**
+ * Add high-tier 3D sculpted cuffed gloves with chunky fingers and thumb block.
+ * @param {CharacterLimbs} limbs
+ * @param {Record<string, any>} spec
+ * @param {NormalizedScale} scale
+ * @param {VoxelCtx} ctx
+ */
+function _addSculptedGloves(limbs, spec, scale, ctx) {
+    const c = spec?.colors ?? {};
+    const outfit = (c.outfit_style ?? spec?.outfit_style ?? '').toLowerCase();
+    const isClawedMonster = spec?.template === 'monster' && !outfit.includes('armor') && !outfit.includes('knight');
+    if (isClawedMonster || (!outfit && !c.shirt)) return;
+
+    const { armW } = scale;
+    const armRatio = armW / 0.5;
+    const gloveCol = _resolveGloveColor(spec, outfit, ctx);
+    const fingerCol = ctx.darken(gloveCol, 0.09);
+    const cuffRimCol = ctx.lighten(gloveCol, 0.14);
+    const palmW = armW * 1.04;
+    const armSpecs = [
+        { arm: limbs?.armL, side: -1 },
+        { arm: limbs?.armR, side: 1 },
+    ];
+
+    for (const { arm, side } of armSpecs) {
+        if (!arm) continue;
+        // Two-step cuffed wrist ridge sitting above the hand
+        arm.add(ctx.box(armW + 0.09, 0.105, armW + 0.09, gloveCol, 0, -0.855, 0));
+        arm.add(ctx.box(armW + 0.115, 0.055, armW + 0.115, cuffRimCol, 0, -0.798, 0));
+
+        const handGroup = new ctx.THREE.Group();
+        handGroup.position.set(side * 0.06 * armRatio, -1.05, 0.03);
+        handGroup.rotation.set(0.05, -side * 0.07, -side * 0.05);
+
+        handGroup.add(ctx.box(palmW, 0.24, palmW, gloveCol, 0, 0.025, 0));
+        handGroup.add(ctx.box(armW * 0.96, 0.105, 0.12 * armRatio, fingerCol, 0, -0.095, armW * 0.39));
+
+        for (const fi of [-1, 0, 1]) {
+            const finger = ctx.box(armW * 0.25, 0.115, 0.11 * armRatio, fingerCol, fi * armW * 0.31, -0.155, armW * 0.23);
+            handGroup.add(ctx.rotBox(finger, [0.35, 0, 0]));
+        }
+
+        const thumbBase = ctx.box(0.13 * armRatio, 0.125, 0.145 * armRatio, gloveCol, -side * armW * 0.46, -0.02, armW * 0.33);
+        handGroup.add(ctx.rotBox(thumbBase, [0.18, -side * 0.22, side * 0.15]));
+        const thumbTip = ctx.box(0.11 * armRatio, 0.095, 0.105 * armRatio, fingerCol, -side * armW * 0.4, -0.085, armW * 0.46);
+        handGroup.add(ctx.rotBox(thumbTip, [0.42, -side * 0.28, 0]));
+
+        arm.add(handGroup);
+    }
+}
+
+/**
+ * Add high-tier cargo pockets, belt hip pouch, collar seam relief, and sleeve folds.
+ * @param {any} group
+ * @param {CharacterLimbs} limbs
+ * @param {Record<string, any>} spec
+ * @param {NormalizedScale} scale
+ * @param {VoxelCtx} ctx
+ */
+function _addHighClothingRelief(group, limbs, spec, scale, ctx) {
+    const c = spec?.colors ?? {};
+    const { bx, bz, armW, legW, bellyDepth, waistScale, hasShell } = scale;
+    const waistBx = bx * waistScale;
+    const frontOffset = bz * 0.5 + bellyDepth;
+    const pantsCol = c.pants || '#6a4a9a';
+    const pantDark = ctx.darken(pantsCol, 0.08);
+    const pantLight = ctx.lighten(pantsCol, 0.08);
+    const beltCol = c.shoes || '#4a2a10';
+    const pouchCol = ctx.darken(beltCol, 0.05);
+
+    // Staggered cargo pockets & knee relief on legs
+    const legSpecs = [
+        { leg: limbs?.legL, side: -1, kneeY: -0.61 },
+        { leg: limbs?.legR, side: 1, kneeY: -0.65 },
+    ];
+    for (const { leg, side, kneeY } of legSpecs) {
+        if (!leg) continue;
+        const pocketX = side * (legW * 0.5 + 0.025);
+        leg.add(ctx.box(0.07, 0.26, Math.min(0.28, 0.45 * bz), pantDark, pocketX, -0.44, 0.02));
+        leg.add(ctx.box(0.075, 0.07, Math.min(0.3, 0.48 * bz), pantLight, side * (legW * 0.5 + 0.032), -0.32, 0.02));
+        leg.add(ctx.box(legW * 0.56, 0.13, 0.045, pantDark, 0, kneeY, 0.4 * bz + 0.02));
+    }
+
+    // Hip belt pouch on left hip (clear of right-hand props & waist flaps)
+    const pouchX = -(waistBx * 0.5 + (hasShell ? 0.135 : 0.095));
+    const pouchZ = bellyDepth * 0.35 + 0.06;
+    group.add(ctx.box(0.12, 0.2, 0.22, pouchCol, pouchX, 0.81, pouchZ));
+    group.add(ctx.box(0.135, 0.07, 0.235, ctx.lighten(pouchCol, 0.1), pouchX, 0.89, pouchZ));
+    group.add(ctx.box(0.04, 0.05, 0.05, '#d8b040', pouchX - 0.06, 0.86, pouchZ));
+
+    // Collar seam relief tabs & micro-voxel sleeve fold blocks
+    const seamCol = ctx.lighten(c.shirt || '#35b3cc', 0.16);
+    const sleeveFoldCol = ctx.darken(c.jacket || c.coat || c.shirt || '#4a5a7a', 0.12);
+    const seamZ = hasShell ? frontOffset + 0.085 : bz * 0.5 + 0.028;
+    for (const side of [-1, 1]) {
+        group.add(ctx.box(bx * 0.18, 0.055, 0.04, seamCol, side * bx * 0.31, 1.94, seamZ));
+    }
+    const sleeveW = armW + 0.045;
+    for (const [arm, side] of [[limbs?.armL, -1], [limbs?.armR, 1]]) {
+        if (!arm) continue;
+        arm.add(ctx.box(0.04, 0.075, sleeveW * 0.72, sleeveFoldCol, side * (sleeveW * 0.5 + 0.012), -0.34, -0.02));
+        arm.add(ctx.box(sleeveW * 0.68, 0.065, 0.04, sleeveFoldCol, side * 0.02, -0.45, -(sleeveW * 0.5 + 0.012)));
+    }
+}
+
+/**
  * Add a glowing visor bar and recessed dark bezel onto the head group.
  * @param {any} target
  * @param {Record<string, any>} colors
@@ -486,17 +739,21 @@ function _addRobotVisor(target, colors, ctx) {
 }
 
 /**
- * Add monster brow ridge, jagged shoulder horns, and clawed hand tips.
+ * Add monster brow ridge, jagged shoulder horns, and clawed hand tips scaled to armW.
  * @param {any} group
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} colors
+ * @param {NormalizedScale} scale
  * @param {VoxelCtx} ctx
  */
-function _addMonsterDetails(group, limbs, colors, ctx) {
+function _addMonsterDetails(group, limbs, colors, scale, ctx) {
     const headTarget = limbs?.headGroup ?? group;
     const browCol = ctx.darken(colors.skin || '#5a7a4a', 0.14);
     const hornCol = colors.accent || '#d8ccb8';
     const clawCol = ctx.darken(hornCol, 0.12);
+    const { armW } = scale;
+    const armRatio = armW / 0.5;
+    const hornScaleH = Math.max(0.85, armRatio);
 
     if ((colors?.hair_style ?? '').toLowerCase() !== 'hooded') {
         for (const side of [-1, 1]) {
@@ -511,20 +768,47 @@ function _addMonsterDetails(group, limbs, colors, ctx) {
     ];
     for (const { arm, side } of armSpecs) {
         if (!arm) continue;
-        const mainHorn = ctx.box(0.14, 0.28, 0.14, hornCol, side * 0.22, 0.12, 0);
+        const mainHorn = ctx.box(0.14 * armRatio, 0.28 * hornScaleH, 0.14 * armRatio, hornCol, side * armW * 0.44, 0.12, 0);
         arm.add(ctx.rotBox(mainHorn, [0, 0, -side * 0.42]));
-        const backSpike = ctx.box(0.1, 0.18, 0.1, clawCol, side * 0.2, 0.02, -0.14);
+        const backSpike = ctx.box(0.1 * armRatio, 0.18 * hornScaleH, 0.1 * armRatio, clawCol, side * armW * 0.4, 0.02, -armW * 0.28);
         arm.add(ctx.rotBox(backSpike, [-0.25, 0, -side * 0.55]));
 
-        const handX = side * 0.06;
-        arm.add(ctx.rotBox(ctx.box(0.07, 0.14, 0.07, clawCol, handX, -1.23, 0.16), [0.18, 0, 0]));
-        arm.add(ctx.rotBox(ctx.box(0.06, 0.12, 0.06, clawCol, handX - 0.13, -1.22, 0.14), [0.18, 0, 0]));
-        arm.add(ctx.rotBox(ctx.box(0.06, 0.12, 0.06, clawCol, handX + 0.13, -1.22, 0.14), [0.18, 0, 0]));
+        const handX = side * 0.06 * armRatio;
+        const clawSpread = 0.13 * armRatio;
+        const clawZ = 0.32 * armW;
+        arm.add(ctx.rotBox(ctx.box(0.07 * armRatio, 0.14, 0.07 * armRatio, clawCol, handX, -1.23, clawZ), [0.18, 0, 0]));
+        arm.add(ctx.rotBox(ctx.box(0.06 * armRatio, 0.12, 0.06 * armRatio, clawCol, handX - clawSpread, -1.22, clawZ - 0.02), [0.18, 0, 0]));
+        arm.add(ctx.rotBox(ctx.box(0.06 * armRatio, 0.12, 0.06 * armRatio, clawCol, handX + clawSpread, -1.22, clawZ - 0.02), [0.18, 0, 0]));
     }
 }
 
 /**
- * Add layered 3D outfit shells, footwear details, and emissive/creature template accents.
+ * Dispatch tier-aware 3D clothing shell or stylized tunic fallback.
+ * @param {any} group
+ * @param {CharacterLimbs} limbs
+ * @param {Record<string, any>} spec
+ * @param {NormalizedScale} scale
+ * @param {VoxelCtx} ctx
+ */
+function _applyTierOutfitLayer(group, limbs, spec, scale, ctx) {
+    const c = spec?.colors ?? {};
+    const outfit = (c.outfit_style ?? spec?.outfit_style ?? '').toLowerCase();
+
+    if (outfit === 'open_jacket' || outfit === 'coat' || outfit.includes('coat') || outfit.includes('jacket')) {
+        _addOpenJacket(group, limbs, spec, scale, ctx);
+    } else if (outfit === 'suspenders' || outfit.includes('suspender')) {
+        _addSuspenders(group, c, scale, ctx);
+    } else if (outfit === 'armor' || outfit === 'knight' || outfit.includes('armor') || outfit.includes('knight')) {
+        _addArmorOutfit(group, limbs, c, scale, ctx);
+    } else if (outfit === 'hoodie' || outfit === 'tunic' || outfit.includes('hoodie') || outfit.includes('tunic')) {
+        _addHoodieOrTunic(group, limbs, c, scale, outfit.includes('hoodie'), ctx);
+    } else {
+        _addStylizedTunicDetails(group, limbs, spec, scale, ctx);
+    }
+}
+
+/**
+ * Add layered 3D outfit shells, footwear details, high-tier collectibles, and template accents.
  * @param {any} group
  * @param {CharacterLimbs} limbs
  * @param {Record<string, any>} spec
@@ -532,21 +816,16 @@ function _addMonsterDetails(group, limbs, colors, ctx) {
  * @param {VoxelCtx} ctx
  */
 export function addOutfitShells(group, limbs, spec, bodyScale, ctx) {
-    const scale = { bx: bodyScale?.bx ?? 1, bz: bodyScale?.bz ?? 0.62 };
+    const scale = _normalizeScale(bodyScale);
     const c = spec?.colors ?? {};
     const tier = spec?.tier ?? 'minimum';
-    const outfit = (c.outfit_style ?? spec?.outfit_style ?? '').toLowerCase();
 
     if (tier !== 'minimum') {
-        if (outfit === 'open_jacket' || outfit === 'coat' || outfit.includes('coat') || outfit.includes('jacket')) {
-            _addOpenJacket(group, limbs, spec, scale, ctx);
-        } else if (outfit === 'suspenders' || outfit.includes('suspender')) {
-            _addSuspenders(group, c, scale, ctx);
-        } else if (outfit === 'armor' || outfit === 'knight' || outfit.includes('armor') || outfit.includes('knight')) {
-            _addArmorOutfit(group, limbs, c, scale, ctx);
-        } else if (outfit === 'hoodie' || outfit === 'tunic' || outfit.includes('hoodie') || outfit.includes('tunic')) {
-            _addHoodieOrTunic(group, limbs, c, scale, outfit.includes('hoodie'), ctx);
-        }
+        _applyTierOutfitLayer(group, limbs, spec, scale, ctx);
+    }
+    if (tier === 'high') {
+        _addSculptedGloves(limbs, spec, scale, ctx);
+        _addHighClothingRelief(group, limbs, spec, scale, ctx);
     }
 
     _addFootwear(limbs, spec, scale, ctx);
@@ -554,7 +833,7 @@ export function addOutfitShells(group, limbs, spec, bodyScale, ctx) {
     if (spec?.template === 'robot') {
         _addRobotVisor(limbs?.headGroup ?? group, c, ctx);
     } else if (spec?.template === 'monster') {
-        _addMonsterDetails(group, limbs, c, ctx);
+        _addMonsterDetails(group, limbs, c, scale, ctx);
     }
 }
 
@@ -1088,8 +1367,66 @@ function _renderSceneTheme(group, name, ctx, stageRefs) {
     }
 }
 
+const _AUTO_BACKDROP_BY_LIGHTING = {
+    dramatic: 'dungeon',
+    eerie: 'cave',
+    warm: 'autumn',
+    cool: 'lake',
+};
+
+const _MOTE_THEMES = [
+    { rx: /dungeon|fire|lava|volcano|hell|inferno/, cols: ['#ff8820', '#ffb830', '#ff5818'], flat: false },
+    { rx: /cave|magic|arcane|myst|eerie/, cols: ['#66ffaa', '#a878ff', '#88ffee'], flat: false },
+    { rx: /lake|ocean|sea|river|beach|water|ice|snow/, cols: ['#88e8ff', '#c8f4ff', '#68c8f0'], flat: false },
+    { rx: /forest|field|meadow|outdoor|plain/, cols: ['#d8f488', '#f8d868', '#f2a8b8'], flat: true },
+    { rx: /castle|gold|throne|palace|royal/, cols: ['#ffe070', '#f4c040', '#fff0a8'], flat: false },
+];
+
 /**
- * Build either a ground grid (minimum/empty) or a bevel-edged 3D diorama
+ * Pick a default diorama scene matching the lighting preset for medium/high tiers.
+ * @param {Record<string, any>} spec
+ * @returns {string[]}
+ */
+function _autoBackdropForLighting(spec) {
+    const lighting = (spec?.lighting ?? 'standard').toLowerCase();
+    return [_AUTO_BACKDROP_BY_LIGHTING[lighting] ?? 'forest'];
+}
+
+/**
+ * Spawn 6 ambient floating light motes, ember sparks, or falling petals on high-tier dioramas.
+ * @param {any} group
+ * @param {string[]} names
+ * @param {VoxelCtx} ctx
+ * @param {StageRefs} stageRefs
+ */
+function _addAmbientFloatingMotes(group, names, ctx, stageRefs) {
+    if (names.some(n => n === 'autumn' || n === 'fall')) return;
+    const joined = names.join(' ');
+    const theme = _MOTE_THEMES.find(t => t.rx.test(joined))
+        ?? { cols: ['#ffe89a', '#a8e4ff', '#ffd080'], flat: false };
+
+    /** @type {Array<[number, number, number]>} */
+    const spots = [
+        [-1.55, 1.15, 0.75],
+        [1.65, 1.75, -0.45],
+        [-1.35, 2.25, -1.1],
+        [1.85, 0.95, 0.95],
+        [1.25, 2.45, -1.3],
+        [-1.85, 1.55, -0.55],
+    ];
+    spots.forEach(([x, y, z], i) => {
+        const col = theme.cols[i % theme.cols.length];
+        const raw = theme.flat
+            ? ctx.box(0.11, 0.035, 0.09, col, x, y, z)
+            : ctx.glowBox(0.075, 0.075, 0.075, col, x, y, z, { intensity: 1.25 });
+        const mote = ctx.rotBox(raw, [0.28, i * 0.8, 0.22]);
+        group.add(mote);
+        stageRefs?.animatedMeshes?.push({ mesh: mote, baseY: y, phase: i * 1.05 });
+    });
+}
+
+/**
+ * Build either a ground grid (minimum) or a bevel-edged 3D diorama
  * base-plate with corner props and optional animated elements.
  * @param {Record<string, any>} spec
  * @param {VoxelCtx} ctx
@@ -1105,15 +1442,17 @@ export function buildDioramaBackdrop(spec, ctx, stageRefs) {
 
     const group = new ctx.THREE.Group();
     const tier = spec?.tier ?? 'minimum';
-    const names = _parseBackdropNames(spec?.backdrop);
 
-    if (tier === 'minimum' || names.length === 0) {
+    if (tier === 'minimum') {
         const grid = new ctx.THREE.GridHelper(8, 8, 0x484848, 0x303030);
         grid.position.y = -0.9;
         group.add(grid);
         if (stageRefs) stageRefs.gridHelper = grid;
         return group;
     }
+
+    const parsedNames = _parseBackdropNames(spec?.backdrop);
+    const names = parsedNames.length > 0 ? parsedNames : _autoBackdropForLighting(spec);
 
     const groundName = names.find(n => !_isSkyOnlyElement(n));
     const hasGroundPlate = Boolean(groundName);
@@ -1124,6 +1463,9 @@ export function buildDioramaBackdrop(spec, ctx, stageRefs) {
 
     for (const name of names) {
         _renderSceneTheme(group, name, ctx, stageRefs);
+    }
+    if (tier === 'high') {
+        _addAmbientFloatingMotes(group, names, ctx, stageRefs);
     }
 
     return group;
