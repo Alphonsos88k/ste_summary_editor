@@ -16,6 +16,10 @@
  * @property {(a: string, b: string, t: number) => string} mixColor
  * @property {(str: string) => () => number} seededRnd
  * @property {Record<string, number>} Y
+ * @property {number} [headW]
+ * @property {number} [headH]
+ * @property {number} [armW]
+ * @property {{ headW?: number, headH?: number, armW?: number, [key: string]: any }} [bodyScale]
  */
 
 /**
@@ -349,13 +353,15 @@ function _addValkyriePlumes(group, baseColor, sc, ctx) {
         B: baseColor,
         S: ctx.darken(baseColor, 0.16),
     };
-    const headY = (ctx.Y?.HEAD ?? 2.65) + 0.45; // 3.10
+    const headW = ctx.headW ?? ctx.bodyScale?.headW ?? 1;
+    const headH = ctx.headH ?? ctx.bodyScale?.headH ?? 1;
+    const headY = (ctx.Y?.HEAD ?? 2.65) + 0.25 * headH;
     const claspColor = ctx.lighten(baseColor, 0.22);
 
     for (const side of [-1, 1]) {
         const { anchor, mirrorX } = _wingOrientation(side);
         const plumePivot = new ctx.THREE.Group();
-        plumePivot.position.set(side * 0.56, headY, 0.04);
+        plumePivot.position.set(side * (0.50 * headW + 0.03), headY, 0.02);
 
         const plume = buildPixelPlane(_VALKYRIE_PLUME_GRID, palette, {
             pixelSize: 0.052 * sc,
@@ -402,12 +408,12 @@ function _populateAngelWing(pivot, spec, ctx) {
 
     _addShoulderBladeStrut(pivot, baseColor, side, sc, ctx);
 
-    // Arched upper wing-crest / shoulder ridge in warm highlight
+    // Arched upper wing-crest / shoulder ridge in warm highlight (staggered Z to prevent coplanar faces)
     const crestSpecs = [
-        [0.22 * sc, 0.11 * sc, 0.11 * sc, side * 0.12 * sc, 0.12 * sc, -0.04 * sc],
-        [0.28 * sc, 0.12 * sc, 0.11 * sc, side * 0.34 * sc, 0.28 * sc, -0.04 * sc],
-        [0.34 * sc, 0.12 * sc, 0.10 * sc, side * 0.62 * sc, 0.44 * sc, -0.04 * sc],
-        [0.26 * sc, 0.10 * sc, 0.09 * sc, side * 0.88 * sc, 0.38 * sc, -0.04 * sc],
+        [0.22 * sc, 0.11 * sc, 0.11 * sc, side * 0.12 * sc, 0.12 * sc, -0.042 * sc],
+        [0.28 * sc, 0.12 * sc, 0.106 * sc, side * 0.34 * sc, 0.28 * sc, -0.038 * sc],
+        [0.34 * sc, 0.12 * sc, 0.10 * sc, side * 0.62 * sc, 0.44 * sc, -0.040 * sc],
+        [0.26 * sc, 0.10 * sc, 0.09 * sc, side * 0.88 * sc, 0.38 * sc, -0.036 * sc],
     ];
     ctx.boxes(pivot, highlight, crestSpecs);
 
@@ -450,15 +456,15 @@ function _populateDemonWing(pivot, spec, ctx) {
 
     _addShoulderBladeStrut(pivot, baseColor, side, sc, ctx);
 
-    // Arched 3D leading bone struts + elbow horn spur
+    // Arched 3D leading bone struts + elbow horn spur (staggered Z to prevent coplanar faces)
     ctx.boxes(pivot, boneDark, [
-        [0.26 * sc, 0.10 * sc, 0.10 * sc, side * 0.12 * sc, 0.08 * sc, -0.02 * sc],
-        [0.34 * sc, 0.10 * sc, 0.10 * sc, side * 0.36 * sc, 0.28 * sc, -0.02 * sc],
-        [0.44 * sc, 0.09 * sc, 0.09 * sc, side * 0.72 * sc, 0.30 * sc, -0.02 * sc],
-        [0.24 * sc, 0.08 * sc, 0.08 * sc, side * 1.06 * sc, 0.22 * sc, -0.02 * sc],
+        [0.26 * sc, 0.10 * sc, 0.10 * sc, side * 0.12 * sc, 0.08 * sc, -0.022 * sc],
+        [0.34 * sc, 0.10 * sc, 0.098 * sc, side * 0.36 * sc, 0.28 * sc, -0.018 * sc],
+        [0.44 * sc, 0.09 * sc, 0.09 * sc, side * 0.72 * sc, 0.30 * sc, -0.020 * sc],
+        [0.24 * sc, 0.08 * sc, 0.08 * sc, side * 1.06 * sc, 0.22 * sc, -0.016 * sc],
     ]);
     // Elbow claw spur pointing up from wing arch
-    pivot.add(ctx.box(0.08 * sc, 0.18 * sc, 0.08 * sc, boneHighlight, side * 0.46 * sc, 0.46 * sc, -0.02 * sc));
+    pivot.add(ctx.box(0.08 * sc, 0.18 * sc, 0.076 * sc, boneHighlight, side * 0.46 * sc, 0.46 * sc, -0.022 * sc));
 
     if (tier !== 'minimum') {
         // Secondary finger rib struts angled through membrane
@@ -633,15 +639,15 @@ function _resolvePropTarget(limbs, type, pos) {
  * Build a sword or dagger prop (`buildPixelPlane` blade + crossguard + dark hilt).
  * @param {string} color
  * @param {number} side
- * @param {{ sc: number, isDagger: boolean }} opts
+ * @param {{ sc: number, isDagger: boolean, armW: number }} opts
  * @param {VoxelCtx} ctx
  * @returns {any}
  */
 function _buildSwordProp(color, side, opts, ctx) {
-    const { sc, isDagger } = opts;
+    const { sc, isDagger, armW } = opts;
     const s = (isDagger ? 0.72 : 1.0) * sc;
     const prop = new ctx.THREE.Group();
-    prop.position.set(side * 0.06, -1.05, 0.24);
+    prop.position.set(side * 0.06, -1.05, 0.03 + armW * 0.44);
     prop.rotation.set(1.05, 0, side * -0.05);
 
     // Dark grip + pommel + accent crossguard
@@ -664,7 +670,7 @@ function _buildSwordProp(color, side, opts, ctx) {
         emissiveChars: 'F',
     }, ctx);
     blade.rotation.y = Math.PI * 0.5;
-    blade.position.set(0, 0.15 * s, 0);
+    blade.position.set(0, 0.146 * s, 0);
     prop.add(blade);
 
     return prop;
@@ -674,13 +680,14 @@ function _buildSwordProp(color, side, opts, ctx) {
  * Build a tall mage/paladin staff with ornate top cradle and glowing crystal orb.
  * @param {string} color
  * @param {number} side
- * @param {number} sc
+ * @param {{ sc: number, armW: number }} opts
  * @param {VoxelCtx} ctx
  * @returns {any}
  */
-function _buildStaffProp(color, side, sc, ctx) {
+function _buildStaffProp(color, side, opts, ctx) {
+    const { sc, armW } = opts;
     const prop = new ctx.THREE.Group();
-    prop.position.set(side * 0.06, -1.05, 0.18);
+    prop.position.set(side * 0.06, -1.05, 0.03 + armW * 0.36);
     prop.rotation.set(0.14, 0, 0);
 
     const cradleMetal = ctx.mixColor(color, '#c8a030', 0.65);
@@ -729,13 +736,14 @@ function _buildStaffProp(color, side, sc, ctx) {
  * Build a layered stepped voxel crest shield mounted on the outer forearm.
  * @param {string} color
  * @param {number} side
- * @param {number} sc
+ * @param {{ sc: number, armW: number }} opts
  * @param {VoxelCtx} ctx
  * @returns {any}
  */
-function _buildShieldProp(color, side, sc, ctx) {
+function _buildShieldProp(color, side, opts, ctx) {
+    const { sc, armW } = opts;
     const prop = new ctx.THREE.Group();
-    prop.position.set(side * 0.29, -0.78, 0.10);
+    prop.position.set(side * (armW * 0.5 + 0.07), -0.78, 0.10);
     // Orient shield face outward away from the arm and angled slightly toward the viewer
     prop.rotation.set(0, side * Math.PI * 0.42, 0);
 
@@ -764,26 +772,25 @@ function _buildShieldProp(color, side, sc, ctx) {
  * Build a clasped/open leather codex tome with gold trim & cream pages.
  * @param {string} color
  * @param {number} side
- * @param {number} sc
+ * @param {{ sc: number, armW: number }} opts
  * @param {VoxelCtx} ctx
  * @returns {any}
  */
-function _buildBookProp(color, side, sc, ctx) {
+function _buildBookProp(color, side, opts, ctx) {
+    const { sc, armW } = opts;
     const prop = new ctx.THREE.Group();
-    prop.position.set(side * 0.04, -0.96, 0.29);
+    prop.position.set(side * 0.04, -0.96, 0.08 + armW * 0.45);
     prop.rotation.set(-0.52, side * -0.25, side * 0.14);
 
     const coverDark = ctx.darken(color, 0.24);
     const goldTrim = '#d8a830';
     const pages = '#f2e8cf';
 
-    // Leather spine + upper/lower covers (non-coplanar, abutting cleanly)
+    // Leather spine + upper/lower covers + overlapping page block (zero coplanar faces)
     prop.add(ctx.box(0.08 * sc, 0.172 * sc, 0.45 * sc, coverDark, -0.14 * sc, 0, 0));
     prop.add(ctx.box(0.28 * sc, 0.04 * sc, 0.44 * sc, color, 0.03 * sc, -0.06 * sc, 0));
     prop.add(ctx.box(0.28 * sc, 0.04 * sc, 0.44 * sc, color, 0.03 * sc, 0.06 * sc, 0));
-
-    // Cream page block recessed cleanly inside covers
-    prop.add(ctx.box(0.26 * sc, 0.08 * sc, 0.38 * sc, pages, 0.03 * sc, 0, 0));
+    prop.add(ctx.box(0.26 * sc, 0.084 * sc, 0.38 * sc, pages, 0.03 * sc, 0, 0));
 
     // Gold clasp & cover emblem
     prop.add(ctx.box(0.05 * sc, 0.10 * sc, 0.10 * sc, goldTrim, 0.17 * sc, 0, 0));
@@ -796,13 +803,14 @@ function _buildBookProp(color, side, sc, ctx) {
  * Build a hanging iron/brass lantern with a glowing warm ember core.
  * @param {string} color
  * @param {number} side
- * @param {number} sc
+ * @param {{ sc: number, armW: number }} opts
  * @param {VoxelCtx} ctx
  * @returns {any}
  */
-function _buildLanternProp(color, side, sc, ctx) {
+function _buildLanternProp(color, side, opts, ctx) {
+    const { sc, armW } = opts;
     const prop = new ctx.THREE.Group();
-    prop.position.set(side * 0.06, -1.04, 0.30);
+    prop.position.set(side * 0.06, -1.04, 0.09 + armW * 0.45);
 
     const frame = ctx.mixColor(color, '#2c2c34', 0.6);
     const frameCap = ctx.darken(frame, 0.15);
@@ -812,7 +820,7 @@ function _buildLanternProp(color, side, sc, ctx) {
         [0.05 * sc, 0.05 * sc, 0.18 * sc, 0, 0, -0.06 * sc],
         [0.09 * sc, 0.08 * sc, 0.09 * sc, 0, -0.03 * sc, 0],
         [0.24 * sc, 0.05 * sc, 0.24 * sc, 0, -0.39 * sc, 0],
-        [0.08 * sc, 0.05 * sc, 0.08 * sc, 0, -0.44 * sc, 0],
+        [0.08 * sc, 0.05 * sc, 0.08 * sc, 0, -0.438 * sc, 0],
     ]);
     ctx.boxes(prop, frameCap, [
         [0.26 * sc, 0.06 * sc, 0.26 * sc, 0, -0.09 * sc, 0],
@@ -848,14 +856,14 @@ function _buildLanternProp(color, side, sc, ctx) {
  * beveled oak handle, dark leather grip wrap, and pixel-plane steel axe head.
  * @param {string} color
  * @param {number} side
- * @param {number} sc
+ * @param {{ sc: number, armW: number, isDouble?: boolean }} opts
  * @param {VoxelCtx} ctx
- * @param {boolean} [isDouble]
  * @returns {any}
  */
-function _buildAxeProp(color, side, sc, ctx, isDouble = false) {
+function _buildAxeProp(color, side, opts, ctx) {
+    const { sc, armW, isDouble = false } = opts;
     const prop = new ctx.THREE.Group();
-    prop.position.set(side * 0.06, -1.05, 0.24);
+    prop.position.set(side * 0.06, -1.05, 0.03 + armW * 0.44);
     prop.rotation.set(1.05, 0, side * -0.05);
 
     const oak = '#6a4220';
@@ -899,34 +907,35 @@ function _buildAxeProp(color, side, sc, ctx, isDouble = false) {
  * @param {string} type
  * @param {string} color
  * @param {number} side
- * @param {number} sc
+ * @param {{ sc: number, armW: number }} opts
  * @param {VoxelCtx} ctx
  * @returns {any|null}
  */
-function _createPropByType(type, color, side, sc, ctx) {
+function _createPropByType(type, color, side, opts, ctx) {
+    const { sc, armW } = opts;
     if (type === 'sword' || type === 'blade' || type === 'katana' || type === 'greatsword') {
-        return _buildSwordProp(color, side, { sc: type === 'greatsword' ? sc * 1.15 : sc, isDagger: false }, ctx);
+        return _buildSwordProp(color, side, { sc: type === 'greatsword' ? sc * 1.15 : sc, isDagger: false, armW }, ctx);
     }
     if (type === 'dagger' || type === 'knife') {
-        return _buildSwordProp(color, side, { sc, isDagger: true }, ctx);
+        return _buildSwordProp(color, side, { sc, isDagger: true, armW }, ctx);
     }
     if (type === 'axe' || type === 'woodaxe' || type === 'hatchet') {
-        return _buildAxeProp(color, side, type === 'hatchet' ? sc * 0.8 : sc, ctx, false);
+        return _buildAxeProp(color, side, { sc: type === 'hatchet' ? sc * 0.8 : sc, armW, isDouble: false }, ctx);
     }
     if (type === 'battleaxe') {
-        return _buildAxeProp(color, side, sc * 1.12, ctx, true);
+        return _buildAxeProp(color, side, { sc: sc * 1.12, armW, isDouble: true }, ctx);
     }
     if (type === 'staff' || type === 'wand' || type === 'scepter' || type === 'rod') {
-        return _buildStaffProp(color, side, sc, ctx);
+        return _buildStaffProp(color, side, { sc, armW }, ctx);
     }
     if (type === 'shield' || type === 'buckler') {
-        return _buildShieldProp(color, side, sc, ctx);
+        return _buildShieldProp(color, side, { sc, armW }, ctx);
     }
     if (type === 'book' || type === 'tome' || type === 'grimoire' || type === 'codex') {
-        return _buildBookProp(color, side, sc, ctx);
+        return _buildBookProp(color, side, { sc, armW }, ctx);
     }
     if (type === 'lantern' || type === 'lamp') {
-        return _buildLanternProp(color, side, sc, ctx);
+        return _buildLanternProp(color, side, { sc, armW }, ctx);
     }
     return null;
 }
@@ -949,11 +958,12 @@ export function addVoxelProp(limbs, acc, colors, ctx) {
     const color = accObj?.color || colors?.accent || '#c8a030';
     const pos = accObj?.position || '';
     const sc = _SIZE_SCALES[accObj?.size ?? 'medium'] ?? 1.0;
+    const armW = ctx.armW ?? ctx.bodyScale?.armW ?? 0.5;
 
     const target = _resolvePropTarget(limbs, type, pos);
     if (!target) return null;
 
-    const prop = _createPropByType(type, color, target.side, sc, ctx);
+    const prop = _createPropByType(type, color, target.side, { sc, armW }, ctx);
     if (!prop) return null;
     target.arm.add(prop);
     return prop;

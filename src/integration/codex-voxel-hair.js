@@ -34,6 +34,8 @@
  * @property {string} [hair]
  * @property {string} [hair_style]
  * @property {string} [facial_hair]
+ * @property {string} [hood]
+ * @property {string} [skin]
  * @property {string} [accent]
  * @property {string} [shirt]
  */
@@ -67,6 +69,7 @@
  * @property {number} dy
  * @property {VoxelTier} tier
  * @property {PlaneTracker} planes
+ * @property {string} [skin]
  */
 
 /**
@@ -85,8 +88,30 @@ function _normalizeTier(tier) {
     return 'high';
 }
 
+/** @type {Record<string, string>} */
+const _STYLE_ALIASES = {
+    messy_short:   'messy',
+    tousled:       'messy',
+    undercut:      'fade',
+    pompadour:     'fade',
+    curtain:       'bangs',
+    curtain_bangs: 'bangs',
+    fringe:        'bangs',
+};
+
+/**
+ * Normalize hair style name and resolve aliases to canonical builder keys.
+ * @param {string|undefined} rawStyle
+ * @returns {string}
+ */
+function _normalizeStyle(rawStyle) {
+    const key = String(rawStyle ?? 'short').toLowerCase().trim();
+    return _STYLE_ALIASES[key] ?? key;
+}
+
 /**
  * Derive 3-tone directional shading colors and accent color from character spec.
+ * Keeps highlights hue-safe (`+0.08`) and base rich (`midCol = base`).
  * @param {VoxelHairColors|undefined} colors
  * @param {VoxelHairContext} ctx
  * @returns {HairPalette}
@@ -96,8 +121,8 @@ function _createPalette(colors, ctx) {
     return {
         base,
         topCol:  ctx.lighten(base, 0.08),
-        midCol:  ctx.darken(base, 0.05),
-        napeCol: ctx.darken(base, 0.16),
+        midCol:  base,
+        napeCol: ctx.darken(base, 0.14),
         accent:  colors?.accent || '#c8a030',
     };
 }
@@ -372,6 +397,124 @@ function _addCrownDome(group, opts) {
     _addSideAndNape(group, opts);
 }
 
+/**
+ * Dedicated lightweight buzzed skin-fade sides and back (`w = 0.04`) for `fade`.
+ * Hugs head tightly (`|x| <= 0.541`) so the tall swept top volume dominates the silhouette.
+ * @param {VoxelGroup} group
+ * @param {HairBuildOpts} opts
+ */
+function _addFadeCrown(group, opts) {
+    const { palette, tier } = opts;
+    const baseCap = _resolveNonCoplanar(
+        [0.92, 0.06, 0.94, 0, 3.182, -0.01],
+        opts.planes,
+        { dx: 1, dy: 1, dz: 1 }
+    );
+    _addBoxes(group, opts, palette.midCol, [baseCap]);
+
+    /** @type {VoxelBoxSpec[]} */
+    const fadeSpecs = [
+        [0.92, 0.21, 0.04, 0, 3.04, -0.521],
+        [0.78, 0.16, 0.032, 0, 2.85, -0.517],
+    ];
+    if (tier !== 'minimum') {
+        fadeSpecs.push([0.56, 0.14, 0.026, 0, 2.69, -0.514]);
+    }
+    for (const s of [-1, 1]) {
+        fadeSpecs.push(
+            [0.04, 0.21, 0.92, s * 0.521, 3.04, -0.02],
+            [0.032, 0.16, 0.84, s * 0.517, 2.85, -0.04]
+        );
+        if (tier !== 'minimum') {
+            fadeSpecs.push([0.028, 0.16, 0.16, s * 0.515, 2.66, 0.30]);
+        }
+    }
+    _addBoxes(group, opts, palette.napeCol, fadeSpecs);
+}
+
+/**
+ * Minimal center scalp & nape strip for `mohawk`, leaving sides/temples completely bare.
+ * @param {VoxelGroup} group
+ * @param {HairBuildOpts} opts
+ */
+function _addMohawkCrown(group, opts) {
+    const { palette } = opts;
+    const topStrip = _resolveNonCoplanar(
+        [0.24, 0.055, 0.96, 0, 3.18, -0.01],
+        opts.planes,
+        { dx: 1, dy: 1, dz: 1 }
+    );
+    const napeMid = _resolveNonCoplanar(
+        [0.20, 0.32, 0.10, 0, 2.94, -0.516],
+        opts.planes,
+        { dx: 1, dy: 1, dz: -1 }
+    );
+    const napeLow = _resolveNonCoplanar(
+        [0.16, 0.28, 0.09, 0, 2.62, -0.513],
+        opts.planes,
+        { dx: 1, dy: 1, dz: -1 }
+    );
+    _addBoxes(group, opts, palette.midCol, [topStrip, napeMid]);
+    _addBoxes(group, opts, palette.napeCol, [napeLow]);
+}
+
+/**
+ * Compact stepped scalp base for `minimum` tier `messy` hair (avoids flat brick cap).
+ * @param {VoxelGroup} group
+ * @param {HairBuildOpts} opts
+ */
+function _addMessyMinimumCrown(group, opts) {
+    const { palette } = opts;
+    _addBoxes(group, opts, palette.topCol, [
+        [0.98, 0.12, 0.98, 0, 3.212, -0.01],
+    ]);
+    /** @type {VoxelBoxSpec[]} */
+    const midSpecs = [
+        [0.96, 0.24, 0.13, 0, 2.99, -0.52],
+    ];
+    for (const s of [-1, 1]) {
+        midSpecs.push(
+            [0.11, 0.28, 0.78, s * 0.522, 2.97, -0.025],
+            [0.10, 0.20, 0.18, s * 0.512, 2.67, 0.28]
+        );
+    }
+    _addBoxes(group, opts, palette.midCol, midSpecs);
+    _addBoxes(group, opts, palette.napeCol, [
+        [0.78, 0.22, 0.11, 0, 2.72, -0.515],
+    ]);
+}
+
+/**
+ * Select the appropriate crown/scalp foundation for the canonical hairstyle and tier.
+ * @param {VoxelGroup} group
+ * @param {HairBuildOpts} opts
+ * @param {string} style
+ */
+function _addCrownForStyle(group, opts, style) {
+    if (style === 'mohawk') {
+        _addMohawkCrown(group, opts);
+        return;
+    }
+    if (style === 'fade') {
+        _addFadeCrown(group, opts);
+        return;
+    }
+    if (style === 'messy') {
+        if (opts.tier === 'minimum') {
+            _addMessyMinimumCrown(group, opts);
+        } else {
+            _addDomeBase(group, opts);
+            _addSideAndNape(group, opts);
+        }
+        return;
+    }
+    if (opts.tier === 'minimum') {
+        _addMinimumCrownDome(group, opts);
+    } else {
+        _addCrownDome(group, opts);
+    }
+}
+
 // ─── Style silhouettes ───────────────────────────────────────────────────────
 
 /**
@@ -523,20 +666,20 @@ function _addCurlyHair(group, opts, wavy) {
 }
 
 /**
- * Render one horizontal tier of the long back hair cascade.
+ * Render one horizontal tier of the long back hair cascade (7-strand wide waterfall).
  * @param {VoxelGroup} group
  * @param {HairBuildOpts} opts
- * @param {{ y:number, h:number, z:number, rx:number, taper:number, w:number, d:number }} tierCfg
+ * @param {{ y:number, h:number, z:number, rx:number, taper:number, w:number, d:number, spread?:number }} tierCfg
  */
 function _addLongBackTier(group, opts, tierCfg) {
     const { palette, rnd } = opts;
-    const { y, h, z, rx, taper, w, d } = tierCfg;
-    for (let i = 0; i < 5; i++) {
-        const x = -0.36 + i * 0.18;
-        const centerDrop = (2 - Math.abs(i - 2)) * taper;
+    const { y, h, z, rx, taper, w, d, spread = 0.175 } = tierCfg;
+    for (let i = 0; i < 7; i++) {
+        const x = (i - 3) * spread;
+        const centerDrop = (3 - Math.abs(i - 3)) * taper;
         const strandH = h + centerDrop + Math.floor(rnd() * 4) * 0.008;
-        const strandY = y - centerDrop * 0.45 + (i % 2) * 0.008;
-        const rz = (i - 2) * 0.025;
+        const strandY = y - centerDrop * 0.38 + (i % 2) * 0.008;
+        const rz = (i - 3) * 0.024;
         const zMid = z - (i % 2) * 0.014;
         const zNape = z + 0.055 - (i % 2) * 0.012;
         _addSpec(group, opts, palette.midCol, [w, strandH, d, x, strandY, zMid, [rx, 0, rz]]);
@@ -545,30 +688,31 @@ function _addLongBackTier(group, opts, tierCfg) {
 }
 
 /**
- * Streamlined long/flowing silhouette for `minimum` tier.
+ * Streamlined long/flowing silhouette for `minimum` tier (`y = 1.15..3.05`).
  * @param {VoxelGroup} group
  * @param {HairBuildOpts} opts
  * @param {boolean} flowing
  */
 function _addMinimumLongHair(group, opts, flowing) {
     const { palette } = opts;
-    const backW = flowing ? 0.94 : 0.86;
+    const backW = flowing ? 1.24 : 1.14;
     _addSpecList(group, opts, palette.midCol, [
         [0.34, 0.12, 0.12, -0.25, 3.045, 0.492],
         [0.34, 0.12, 0.12,  0.25, 3.045, 0.498],
     ], false);
     /** @type {VoxelBoxSpec[]} */
     const midSpecs = [
-        [backW, 0.76, 0.15, 0, 2.48, -0.58],
+        [backW, 0.86, 0.15, 0, 2.55, -0.58],
     ];
     /** @type {VoxelBoxSpec[]} */
     const napeSpecs = [
-        [backW - 0.06, 0.66, 0.14, 0, 1.82, -0.64],
+        [backW + 0.06, 0.98, 0.14, 0, 1.65, -0.64],
     ];
     for (const s of [-1, 1]) {
         midSpecs.push(
-            [0.14, 0.72, 0.16, s * 0.54, 2.52, 0.26],
-            [0.13, 0.34, 0.13, s * 0.44, 2.04, 0.42]
+            [0.14, 0.76, 0.16, s * 0.54, 2.52,  0.26],
+            [0.13, 0.54, 0.12, s * 0.44, 1.87,  0.51],
+            [0.16, 0.88, 0.15, s * 0.64, 2.15, -0.56]
         );
     }
     _addBoxes(group, opts, palette.midCol, midSpecs);
@@ -576,7 +720,8 @@ function _addMinimumLongHair(group, opts, flowing) {
 }
 
 /**
- * Long / flowing hair: parted swept bangs, shoulder-framing front locks, 3-tier flaring back cascade.
+ * Long / flowing hair: parted swept bangs, front chest locks, outer-shoulder flares,
+ * and deep 4-tier wide back waterfall (`y = 1.15..3.05`) unmistakable from front 3/4 view.
  * @param {VoxelGroup} group
  * @param {HairBuildOpts} opts
  * @param {boolean} flowing
@@ -588,23 +733,200 @@ function _addLongHair(group, opts, flowing) {
     }
     const { palette } = opts;
     const rxBoost = flowing ? 0.03 : 0;
-    const taper = flowing ? 0.07 : 0.045;
+    const taper = flowing ? 0.042 : 0.028;
+    const spread = flowing ? 0.185 : 0.172;
     _addSpecList(group, opts, palette.midCol, [
-        [0.24, 0.14, 0.13, -0.28, 3.03,  0.49, [0.06,  0.10,  0.18]],
-        [0.24, 0.14, 0.13,  0.28, 3.03,  0.49, [0.06, -0.10, -0.18]],
+        [0.24, 0.14, 0.13, -0.28, 3.03,  0.49, [0.06,  0.10,  0.16]],
+        [0.24, 0.14, 0.13,  0.28, 3.03,  0.49, [0.06, -0.10, -0.16]],
         [0.14, 0.13, 0.11, -0.40, 2.985, 0.47, [0.04,  0.14,  0.10]],
         [0.14, 0.13, 0.11,  0.40, 2.985, 0.47, [0.04, -0.14, -0.10]],
     ]);
     for (const s of [-1, 1]) {
-        const sideFlare = flowing ? -s * 0.06 : -s * 0.025;
-        _addSpec(group, opts, palette.midCol,  [0.15,  0.46, 0.18, s * 0.54,  2.68, 0.22, [0.04, 0, sideFlare]]);
-        _addSpec(group, opts, palette.midCol,  [0.145, 0.32, 0.17, s * 0.54,  2.31, 0.29, [0.06, 0, sideFlare]]);
-        _addSpec(group, opts, palette.midCol,  [0.13,  0.22, 0.13, s * 0.44,  2.02, 0.42, [0.05, 0, sideFlare]]);
-        _addSpec(group, opts, palette.napeCol, [0.12,  0.34, 0.14, s * 0.515, 2.32, 0.04, [0.03, 0, 0]]);
+        const sideFlare = flowing ? -s * 0.07 : -s * 0.035;
+        const wingFlare = flowing ? -s * 0.12 : -s * 0.08;
+        _addSpec(group, opts, palette.midCol,  [0.155, 0.48, 0.18, s * 0.545, 2.68,  0.22, [0.04, 0, sideFlare]]);
+        _addSpec(group, opts, palette.midCol,  [0.15,  0.34, 0.17, s * 0.555, 2.30,  0.29, [0.06, 0, sideFlare]]);
+        _addSpec(group, opts, palette.midCol,  [0.14,  0.34, 0.12, s * 0.45,  1.99,  0.515, [0.04, 0, sideFlare]]);
+        _addSpec(group, opts, palette.napeCol, [0.125, 0.30, 0.115, s * 0.44, 1.71,  0.515, [0.04, 0, sideFlare * 0.6]]);
+        _addSpec(group, opts, palette.midCol,  [0.17,  0.56, 0.15, s * 0.63,  2.38, -0.56,  [0.05, 0, wingFlare]]);
+        _addSpec(group, opts, palette.napeCol, [0.18,  0.58, 0.15, s * 0.69,  1.84, -0.59,  [0.06, 0, wingFlare]]);
+        _addSpec(group, opts, palette.napeCol, [0.12,  0.34, 0.14, s * 0.515, 2.32,  0.04, [0.03, 0, 0]]);
     }
-    _addLongBackTier(group, opts, { y: 2.68, h: 0.50, z: -0.59, rx: 0.07 + rxBoost, taper: 0.02,  w: 0.216, d: 0.142 });
-    _addLongBackTier(group, opts, { y: 2.15, h: 0.56, z: -0.65, rx: 0.10 + rxBoost, taper: 0.03,  w: 0.210, d: 0.138 });
-    _addLongBackTier(group, opts, { y: 1.65, h: 0.46, z: -0.73, rx: 0.13 + rxBoost, taper,         w: 0.202, d: 0.134 });
+    _addLongBackTier(group, opts, { y: 2.74, h: 0.54, z: -0.585, rx: 0.06 + rxBoost, taper: 0.015, w: 0.212, d: 0.142, spread });
+    _addLongBackTier(group, opts, { y: 2.24, h: 0.56, z: -0.635, rx: 0.09 + rxBoost, taper: 0.022, w: 0.216, d: 0.140, spread: spread + 0.008 });
+    _addLongBackTier(group, opts, { y: 1.74, h: 0.54, z: -0.695, rx: 0.11 + rxBoost, taper: 0.030, w: 0.214, d: 0.136, spread: spread + 0.014 });
+    _addLongBackTier(group, opts, { y: 1.40, h: 0.36, z: -0.755, rx: 0.14 + rxBoost, taper,        w: 0.204, d: 0.130, spread });
+}
+
+/**
+ * Messy / tousled hair: jagged asymmetric diagonal locks across crown, forehead, and temples.
+ * @param {VoxelGroup} group
+ * @param {HairBuildOpts} opts
+ */
+function _addMessyHair(group, opts) {
+    const { palette, rnd, tier } = opts;
+    const flip = rnd() > 0.5 ? 1 : -1;
+    if (tier === 'minimum') {
+        _addSpecList(group, opts, palette.topCol, [
+            [0.30, 0.16, 0.34, -0.18 * flip, 3.31,  0.10, [ 0.26,  0.22 * flip,  0.32 * flip]],
+            [0.28, 0.16, 0.34,  0.20 * flip, 3.34, -0.10, [-0.24, -0.20 * flip, -0.34 * flip]],
+            [0.26, 0.15, 0.30,  0.04 * flip, 3.37,  0.04, [ 0.14,  0.30 * flip, -0.26 * flip]],
+        ]);
+        _addSpecList(group, opts, palette.midCol, [
+            [0.26, 0.13, 0.12, -0.22, 3.03, 0.495, [0.06,  0.10,  0.24]],
+            [0.26, 0.14, 0.12,  0.21, 3.04, 0.502, [0.08, -0.12, -0.26]],
+            [0.14, 0.24, 0.16, -0.56, 2.98, 0.16,  [0.08,  0.14,  0.36]],
+            [0.14, 0.24, 0.16,  0.56, 2.97, -0.10, [-0.10, -0.14, -0.38]],
+        ]);
+        _addSpec(group, opts, palette.napeCol, [0.36, 0.16, 0.14, 0, 2.53, -0.55, [-0.36, 0, 0]]);
+        return;
+    }
+
+    const jx = (rnd() - 0.5) * 0.03;
+    const jz = (rnd() - 0.5) * 0.03;
+    _addSpecList(group, opts, palette.topCol, [
+        [0.22, 0.16, 0.34, -0.22 * flip + jx, 3.34,  0.18 + jz, [ 0.26,  0.26 * flip,  0.34 * flip]],
+        [0.22, 0.17, 0.34,  0.20 * flip - jx, 3.37,  0.06 - jz, [ 0.18, -0.28 * flip, -0.36 * flip]],
+        [0.24, 0.18, 0.32, -0.04 * flip + jx, 3.41, -0.04 + jz, [-0.18,  0.32 * flip,  0.28 * flip]],
+        [0.20, 0.16, 0.30, -0.26 * flip,      3.33, -0.22,      [-0.30,  0.20 * flip,  0.38 * flip]],
+        [0.20, 0.16, 0.30,  0.25 * flip,      3.34, -0.24,      [-0.28, -0.24 * flip, -0.36 * flip]],
+    ]);
+    _addSpecList(group, opts, palette.midCol, [
+        [0.19, 0.14, 0.28,  0.28 * flip,      3.29,  0.22,      [ 0.24, -0.18 * flip, -0.40 * flip]],
+        [0.20, 0.14, 0.26, -0.30 * flip,      3.28, -0.02,      [ 0.08,  0.22 * flip,  0.42 * flip]],
+        [0.21, 0.15, 0.28,  0.04 * flip,      3.31, -0.34,      [-0.38,  0.10 * flip, -0.22 * flip]],
+        [0.18, 0.14, 0.12, -0.33,             3.03,  0.495,     [ 0.12,  0.14,         0.26]],
+        [0.19, 0.14, 0.12, -0.13,             3.04,  0.508,     [ 0.14, -0.10,        -0.22]],
+        [0.18, 0.13, 0.12,  0.10,             3.06,  0.505,     [ 0.12,  0.12,         0.24]],
+        [0.19, 0.14, 0.12,  0.32,             3.03,  0.492,     [ 0.10, -0.14,        -0.26]],
+        [0.14, 0.22, 0.16, -0.57,             3.02,  0.22,      [ 0.12,  0.18,         0.42]],
+        [0.14, 0.22, 0.16,  0.57,             3.00,  0.20,      [ 0.10, -0.18,        -0.44]],
+        [0.14, 0.22, 0.16, -0.56,             2.94, -0.22,      [-0.18, -0.16,         0.40]],
+        [0.14, 0.22, 0.16,  0.56,             2.96, -0.24,      [-0.16,  0.16,        -0.42]],
+    ]);
+    _addSpecList(group, opts, palette.napeCol, [
+        [0.18, 0.18, 0.14, -0.26, 2.54, -0.54, [-0.40,  0.12,  0.22]],
+        [0.20, 0.19, 0.14,  0.02, 2.50, -0.55, [-0.44, -0.06, -0.12]],
+        [0.18, 0.18, 0.14,  0.26, 2.54, -0.54, [-0.40, -0.12, -0.22]],
+    ]);
+}
+
+/**
+ * Fade / undercut / pompadour: tight skin-fade sides crowned by tall swept top volume (`y = 3.12..3.52`).
+ * @param {VoxelGroup} group
+ * @param {HairBuildOpts} opts
+ */
+function _addFadeHair(group, opts) {
+    const { palette, rnd, tier } = opts;
+    const sweep = rnd() > 0.5 ? 1 : -1;
+    if (tier === 'minimum') {
+        _addBoxes(group, opts, palette.midCol, [
+            [0.94, 0.10, 0.96, 0, 3.24, 0.01],
+        ]);
+        _addBoxes(group, opts, palette.topCol, [
+            [0.82, 0.22, 0.92, 0, 3.38, 0.04],
+        ]);
+        _addSpec(group, opts, palette.topCol, [0.78, 0.16, 0.26, 0, 3.36, 0.45, [-0.20, 0, 0]]);
+        return;
+    }
+
+    _addBoxes(group, opts, palette.midCol, [
+        [0.94, 0.11, 0.98, 0, 3.24, 0.02],
+    ]);
+    _addSpecList(group, opts, palette.midCol, [
+        [0.78, 0.16, 0.34, -0.02 * sweep, 3.33, -0.26, [-0.14, 0.08 * sweep, -0.06 * sweep]],
+        [0.16, 0.12, 0.72,  0.44 * sweep, 3.28,  0.04, [ 0.06, 0.08 * sweep, -0.16 * sweep]],
+    ]);
+    _addSpecList(group, opts, palette.topCol, [
+        [0.84, 0.20, 0.38, 0.01 * sweep, 3.37, 0.02, [-0.18, 0.10 * sweep, -0.08 * sweep]],
+        [0.80, 0.22, 0.34, 0.03 * sweep, 3.39, 0.28, [-0.24, 0.12 * sweep, -0.08 * sweep]],
+        [0.74, 0.18, 0.24, 0.04 * sweep, 3.34, 0.48, [-0.28, 0.14 * sweep, -0.06 * sweep]],
+        [0.24, 0.09, 0.66, -0.22 * sweep, 3.46, 0.08, [-0.18, 0.10 * sweep, -0.06 * sweep]],
+        [0.24, 0.09, 0.68,  0.14 * sweep, 3.47, 0.12, [-0.20, 0.12 * sweep, -0.08 * sweep]],
+    ]);
+}
+
+/**
+ * Bangs / curtain fringe: heavy parted bangs drooping cleanly to `y = 2.91` (`0` eye occlusion),
+ * sleek cheek-framing temple strands, and medium back volume.
+ * @param {VoxelGroup} group
+ * @param {HairBuildOpts} opts
+ */
+function _addBangsHair(group, opts) {
+    const { palette, rnd, tier } = opts;
+    if (tier === 'minimum') {
+        const leftBang = _resolveNonCoplanar([0.41, 0.16, 0.11, -0.25, 2.99, 0.502], opts.planes, { dx: -1, dy: 1, dz: 1 });
+        const rightBang = _resolveNonCoplanar([0.41, 0.16, 0.11, 0.25, 2.99, 0.506], opts.planes, { dx: 1, dy: 1, dz: 1 });
+        _addSpec(group, opts, palette.midCol, leftBang, false);
+        _addSpec(group, opts, palette.midCol, rightBang, false);
+        _addBoxes(group, opts, palette.midCol, [
+            [0.12, 0.34, 0.16, -0.525, 2.64, 0.28],
+            [0.12, 0.34, 0.16,  0.525, 2.64, 0.28],
+        ]);
+        _addBoxes(group, opts, palette.napeCol, [
+            [0.98, 0.36, 0.14, 0, 2.52, -0.535],
+        ]);
+        return;
+    }
+
+    const partBias = (rnd() - 0.5) * 0.03;
+    const upperLeft = _resolveNonCoplanar([0.45, 0.11, 0.11, -0.24 + partBias * 0.4, 3.105, 0.502], opts.planes, { dx: -1, dy: 1, dz: 1 });
+    const upperRight = _resolveNonCoplanar([0.45, 0.11, 0.11, 0.24 + partBias * 0.4, 3.105, 0.506], opts.planes, { dx: 1, dy: 1, dz: 1 });
+    _addSpec(group, opts, palette.topCol, upperLeft);
+    _addSpec(group, opts, palette.topCol, upperRight);
+    _addSpecList(group, opts, palette.midCol, [
+        [0.32, 0.165, 0.13, -0.21 + partBias, 3.015, 0.515, [0.07,  0.10,  0.14]],
+        [0.32, 0.165, 0.13,  0.21 + partBias, 3.015, 0.515, [0.07, -0.10, -0.14]],
+        [0.20, 0.175, 0.12, -0.37,            3.008, 0.495, [0.05,  0.14,  0.08]],
+        [0.20, 0.175, 0.12,  0.37,            3.008, 0.495, [0.05, -0.14, -0.08]],
+    ]);
+    _addSpecList(group, opts, palette.topCol, [
+        [0.14, 0.11, 0.11, -0.12 + partBias, 3.07, 0.525, [0.08,  0.06,  0.10]],
+        [0.14, 0.11, 0.11,  0.12 + partBias, 3.07, 0.525, [0.08, -0.06, -0.10]],
+    ]);
+    for (const s of [-1, 1]) {
+        _addSpec(group, opts, palette.midCol,  [0.13, 0.32, 0.17, s * 0.518, 2.86, 0.32, [0.06, -s * 0.10, s * 0.06]]);
+        _addSpec(group, opts, palette.napeCol, [0.11, 0.30, 0.14, s * 0.49,  2.55, 0.37, [0.08, -s * 0.12, s * 0.08]]);
+    }
+    for (let i = 0; i < 5; i++) {
+        const x = -0.36 + i * 0.18;
+        const h = 0.44 + (2 - Math.abs(i - 2)) * 0.025;
+        _addSpec(group, opts, palette.midCol,  [0.21, h, 0.14, x, 2.62, -0.56, [-0.06, 0, (i - 2) * 0.02]]);
+        _addSpec(group, opts, palette.napeCol, [0.19, h * 0.86, 0.11, x, 2.56, -0.52, [-0.04, 0, 0]]);
+    }
+}
+
+/**
+ * Mohawk: bare shaved sides (`_addMohawkCrown`) plus tall dorsal crest ridge (`y = 3.18..3.58`).
+ * @param {VoxelGroup} group
+ * @param {HairBuildOpts} opts
+ */
+function _addMohawkHair(group, opts) {
+    const { palette, rnd, tier } = opts;
+    if (tier === 'minimum') {
+        _addBoxes(group, opts, palette.topCol, [
+            [0.21, 0.36, 1.04, 0, 3.40, -0.02],
+        ]);
+        _addSpec(group, opts, palette.topCol, [0.19, 0.24, 0.22, 0, 3.36, 0.44, [0.22, 0, 0]]);
+        _addSpec(group, opts, palette.napeCol, [0.18, 0.32, 0.18, 0, 2.96, -0.54, [-0.26, 0, 0]]);
+        return;
+    }
+
+    const jz = (rnd() - 0.5) * 0.05;
+    _addBoxes(group, opts, palette.midCol, [
+        [0.22, 0.12, 0.99, 0, 3.24, -0.015],
+    ]);
+    _addSpecList(group, opts, palette.topCol, [
+        [0.18, 0.30, 0.22, 0, 3.34,  0.41, [ 0.26, 0,  jz * 0.5]],
+        [0.20, 0.35, 0.23, 0, 3.41,  0.19, [ 0.10, 0, -jz]],
+        [0.21, 0.37, 0.24, 0, 3.42, -0.04, [-0.04, 0,  jz]],
+        [0.20, 0.34, 0.23, 0, 3.38, -0.27, [-0.18, 0, -jz]],
+    ]);
+    _addSpecList(group, opts, palette.midCol, [
+        [0.19, 0.30, 0.21, 0, 3.22, -0.49, [-0.48, 0, 0]],
+        [0.17, 0.28, 0.18, 0, 2.92, -0.56, [-0.62, 0, 0]],
+    ]);
+    _addSpec(group, opts, palette.napeCol, [0.15, 0.26, 0.16, 0, 2.61, -0.56, [-0.68, 0, 0]]);
 }
 
 /**
@@ -648,7 +970,7 @@ function _addSpikyHair(group, opts) {
         [0.16, 0.36, 0.18,  0.22 - jx, 3.46,  0.16 + jz, [ 0.24,  0.15, -0.34 - jrot]],
         [0.17, 0.38, 0.18, -0.24,      3.44, -0.24,      [-0.32,  0.18,  0.30]],
         [0.17, 0.38, 0.18,  0.24,      3.44, -0.24,      [-0.32, -0.18, -0.30]],
-        [0.18, 0.35, 0.18,  0.00,      3.42, -0.36,      [-0.46,  0.00,  0.00]],
+        [0.186, 0.35, 0.18, 0.00,      3.42, -0.36,      [-0.46,  0.00,  0.00]],
     ]);
     _addSpecList(group, opts, palette.midCol, [
         [0.15, 0.32, 0.16, -0.53, 3.12,  0.10, [ 0.06,  0.00,  0.58]],
@@ -748,15 +1070,12 @@ function _addBunHair(group, opts) {
         [0.10, 0.14, 0.10, -0.43, 2.985, 0.47, [0.04,  0.14,  0.12]],
         [0.10, 0.14, 0.10,  0.43, 2.985, 0.47, [0.04, -0.14, -0.12]],
     ]);
-    _addBoxes(group, opts, palette.midCol, [
-        [0.42, 0.34, 0.34, jx * 0.5, 3.30 + jy * 0.5, -0.52],
-    ]);
-    _addBoxes(group, opts, palette.topCol, [
-        [0.30, 0.24, 0.24, jx, 3.45 + jy, -0.53],
-    ]);
-    _addBoxes(group, opts, palette.napeCol, [
-        [0.32, 0.14, 0.22, 0, 3.14, -0.55],
-    ]);
+    const bunMain = _resolveNonCoplanar([0.42, 0.34, 0.34, jx * 0.5, 3.30 + jy * 0.5, -0.52], opts.planes, { dx: 1, dy: 1, dz: -1 });
+    const bunTop = _resolveNonCoplanar([0.30, 0.24, 0.24, jx, 3.45 + jy, -0.53], opts.planes, { dx: 1, dy: 1, dz: -1 });
+    const bunBase = _resolveNonCoplanar([0.32, 0.14, 0.22, 0, 3.14, -0.55], opts.planes, { dx: 1, dy: 1, dz: -1 });
+    _addBoxes(group, opts, palette.midCol, [bunMain]);
+    _addBoxes(group, opts, palette.topCol, [bunTop]);
+    _addBoxes(group, opts, palette.napeCol, [bunBase]);
     _addSpec(group, opts, palette.accent, [0.45, 0.08, 0.24, 0, 3.174, -0.46, [-0.35, 0, 0]]);
 }
 
@@ -830,15 +1149,17 @@ function _addBraidsHair(group, opts) {
 }
 
 /**
- * Add dark inner hood rim (`napeCol`) and peeking hair fringe tufts underneath.
+ * Add dark inner hood rim (`hoodDark`) and peeking hair fringe tufts underneath (`colors.hair`).
  * @param {VoxelGroup} group
  * @param {HairBuildOpts} opts
  * @param {boolean} castShadow
+ * @param {string} [hoodDark]
  */
-function _addHoodFringe(group, opts, castShadow) {
+function _addHoodFringe(group, opts, castShadow, hoodDark) {
     const { palette } = opts;
-    _addSpec(group, opts, palette.napeCol, [0.94, 0.10, 0.12, 0, 3.09, 0.48], castShadow);
-    _addBoxes(group, opts, palette.napeCol, [
+    const rimCol = hoodDark || palette.napeCol;
+    _addSpec(group, opts, rimCol, [0.94, 0.10, 0.12, 0, 3.09, 0.48], castShadow);
+    _addBoxes(group, opts, rimCol, [
         [0.10, 0.78, 0.14, -0.515, 2.66, 0.37],
         [0.10, 0.78, 0.14,  0.515, 2.66, 0.37],
     ]);
@@ -898,14 +1219,14 @@ function _addHoodedHighRelief(group, opts, hoodCols) {
 }
 
 /**
- * Hooded: layered cloth cowl, dark inner rim (`napeCol`), angled brow peak, peeking fringe.
+ * Hooded: layered cloth cowl (`colors.hood || colors.accent || base`), dark inner rim, angled brow peak, peeking fringe.
  * @param {VoxelGroup} group
  * @param {HairBuildOpts} opts
  * @param {VoxelHairColors|undefined} colors
  */
 function _addHoodedHair(group, opts, colors) {
-    const { ctx, tier } = opts;
-    const hoodCol = colors?.accent || ctx.darken(colors?.shirt || '#2a3a5a', 0.12);
+    const { ctx, tier, palette } = opts;
+    const hoodCol = colors?.hood || colors?.accent || palette.base;
     const hoodLight = ctx.lighten(hoodCol, 0.07);
     const hoodDark = ctx.darken(hoodCol, 0.12);
 
@@ -919,7 +1240,7 @@ function _addHoodedHair(group, opts, colors) {
         [1.14, 0.08, 0.86, 0, 2.14, -0.06],
     ]);
     if (tier === 'minimum') {
-        _addHoodFringe(group, opts, false);
+        _addHoodFringe(group, opts, false, hoodDark);
         return;
     }
 
@@ -930,7 +1251,7 @@ function _addHoodedHair(group, opts, colors) {
     ]);
     _addSpec(group, opts, hoodLight, [0.42, 0.14, 0.22, 0, 3.16, 0.54, [0.22, 0, 0]]);
     _addSpec(group, opts, hoodDark, [0.66, 0.22, 0.26, 0, 3.22, -0.60, [-0.28, 0, 0]]);
-    _addHoodFringe(group, opts, true);
+    _addHoodFringe(group, opts, true, hoodDark);
     if (tier === 'high') {
         _addHoodedHighRelief(group, opts, { hoodCol, hoodLight, hoodDark });
     }
@@ -951,29 +1272,83 @@ function _getReliefNudgeDir(slot) {
 }
 
 /**
- * Pick 3-tone or bright highlight color for a micro-voxel relief slot.
+ * Pick rich 3-tone directional shade for a micro-voxel relief slot without pale chalky dots.
  * @param {ReliefSlot['zone']} zone
  * @param {HairPalette} palette
  * @param {() => number} rnd
- * @param {string} hiCol
  * @returns {string}
  */
-function _pickZoneColor(zone, palette, rnd, hiCol) {
+function _pickZoneColor(zone, palette, rnd) {
     const roll = rnd();
     if (zone === 'crown') {
-        return roll < 0.36 ? hiCol : palette.topCol;
+        return roll < 0.58 ? palette.topCol : palette.midCol;
     }
-    if (zone === 'front') {
-        return roll < 0.48 ? palette.topCol : palette.midCol;
+    if (zone === 'front' || zone === 'temple') {
+        return roll < 0.28 ? palette.topCol : palette.midCol;
     }
-    if (zone === 'temple') {
-        return roll < 0.35 ? palette.topCol : palette.midCol;
-    }
-    return roll < 0.45 ? palette.midCol : palette.napeCol;
+    return roll < 0.50 ? palette.midCol : palette.napeCol;
 }
 
+/** @type {ReliefSlot[]} */
+const _CROWN_RELIEF_SLOTS = [
+    { pos: [-0.28, 3.38,  0.24], zone: 'crown' },
+    { pos: [-0.08, 3.45,  0.22], zone: 'crown' },
+    { pos: [ 0.14, 3.44,  0.20], zone: 'crown' },
+    { pos: [ 0.30, 3.37,  0.18], zone: 'crown' },
+    { pos: [-0.24, 3.41, -0.06], zone: 'crown' },
+    { pos: [ 0.04, 3.47, -0.04], zone: 'crown' },
+    { pos: [ 0.27, 3.40, -0.09], zone: 'crown' },
+    { pos: [-0.12, 3.42, -0.28], zone: 'crown' },
+    { pos: [ 0.16, 3.41, -0.26], zone: 'crown' },
+];
+
+/** @type {ReliefSlot[]} */
+const _FRONT_RELIEF_SLOTS = [
+    { pos: [-0.36, 3.15, 0.51], zone: 'front' },
+    { pos: [-0.20, 3.19, 0.53], zone: 'front' },
+    { pos: [-0.04, 3.21, 0.54], zone: 'front' },
+    { pos: [ 0.13, 3.20, 0.53], zone: 'front' },
+    { pos: [ 0.28, 3.17, 0.52], zone: 'front' },
+    { pos: [ 0.39, 3.14, 0.49], zone: 'front' },
+];
+
+/** @type {ReliefSlot[]} */
+const _TEMPLE_RELIEF_SLOTS = [
+    { pos: [-0.55, 3.12,  0.22], zone: 'temple' },
+    { pos: [-0.57, 3.02,  0.04], zone: 'temple' },
+    { pos: [-0.55, 2.89, -0.18], zone: 'temple' },
+    { pos: [ 0.55, 3.12,  0.22], zone: 'temple' },
+    { pos: [ 0.57, 3.02,  0.04], zone: 'temple' },
+    { pos: [ 0.55, 2.89, -0.18], zone: 'temple' },
+];
+
+/** @type {ReliefSlot[]} */
+const _MOHAWK_RELIEF_SLOTS = [
+    { pos: [ 0.00, 3.44,  0.34], zone: 'crown' },
+    { pos: [-0.04, 3.53,  0.14], zone: 'crown' },
+    { pos: [ 0.03, 3.55, -0.04], zone: 'crown' },
+    { pos: [-0.03, 3.50, -0.24], zone: 'crown' },
+    { pos: [ 0.02, 3.31, -0.46], zone: 'rear' },
+    { pos: [ 0.00, 2.96, -0.58], zone: 'rear' },
+    { pos: [ 0.00, 2.66, -0.58], zone: 'style' },
+];
+
+/** @type {ReliefSlot[]} */
+const _FADE_RELIEF_SLOTS = [
+    { pos: [-0.26, 3.43,  0.28], zone: 'crown' },
+    { pos: [ 0.02, 3.48,  0.24], zone: 'crown' },
+    { pos: [ 0.26, 3.44,  0.22], zone: 'crown' },
+    { pos: [-0.22, 3.46,  0.02], zone: 'crown' },
+    { pos: [ 0.16, 3.49,  0.00], zone: 'crown' },
+    { pos: [-0.18, 3.41, -0.22], zone: 'crown' },
+    { pos: [ 0.18, 3.42, -0.24], zone: 'crown' },
+    { pos: [-0.16, 3.40,  0.47], zone: 'front' },
+    { pos: [ 0.16, 3.41,  0.48], zone: 'front' },
+    { pos: [ 0.00, 3.16, -0.54], zone: 'rear' },
+];
+
 /**
- * Return rear/style-tailored relief slots so locks on `bun`/`ponytail`/`braids`/`long` stay aligned.
+ * Return rear/style-tailored relief slots so locks on `bun`/`ponytail`/`braids`/`long`/`messy` stay aligned.
  * @param {string} style
  * @returns {ReliefSlot[]}
  */
@@ -1001,58 +1376,61 @@ function _getRearAndStyleSlots(style) {
         );
     } else if (style === 'long' || style === 'flowing') {
         rear.push(
-            { pos: [-0.26, 2.42, -0.66], zone: 'style' },
-            { pos: [ 0.26, 2.02, -0.73], zone: 'style' }
+            { pos: [-0.38, 2.38, -0.66], zone: 'style' },
+            { pos: [ 0.38, 1.96, -0.72], zone: 'style' },
+            { pos: [-0.18, 1.54, -0.76], zone: 'style' }
         );
     } else if (style === 'braids') {
         rear.push(
             { pos: [-0.41, 2.04, 0.58], zone: 'style' },
             { pos: [ 0.41, 2.04, 0.58], zone: 'style' }
         );
+    } else if (style === 'messy') {
+        rear.push(
+            { pos: [-0.24, 2.54, -0.59], zone: 'style' },
+            { pos: [ 0.24, 2.52, -0.59], zone: 'style' }
+        );
     }
     return rear;
 }
 
 /**
- * High-tier tactile micro-voxel relief pass (`18-26` cubes of `0.08..0.13` sizes)
- * across top crown, front curl ridge (`y >= 3.06`), temples, and rear locks.
+ * Assemble style-appropriate micro-voxel relief slot array.
+ * @param {string} style
+ * @returns {ReliefSlot[]}
+ */
+function _getReliefSlots(style) {
+    if (style === 'mohawk') return _MOHAWK_RELIEF_SLOTS;
+    if (style === 'fade') return _FADE_RELIEF_SLOTS;
+    if (style === 'bangs') {
+        return [
+            ..._CROWN_RELIEF_SLOTS,
+            { pos: [-0.26, 3.17, 0.51], zone: 'front' },
+            { pos: [ 0.26, 3.17, 0.51], zone: 'front' },
+            ..._TEMPLE_RELIEF_SLOTS,
+            ..._getRearAndStyleSlots(style),
+        ];
+    }
+    return [
+        ..._CROWN_RELIEF_SLOTS,
+        ..._FRONT_RELIEF_SLOTS,
+        ..._TEMPLE_RELIEF_SLOTS,
+        ..._getRearAndStyleSlots(style),
+    ];
+}
+
+/**
+ * High-tier tactile micro-voxel relief pass (`0.08..0.13` cubes) in rich 3-tone shades
+ * across top crown, front hairline (`y >= 3.06`), temples, and rear locks.
  * @param {VoxelGroup} group
  * @param {HairBuildOpts} opts
  * @param {string} style
  */
 function _addHighMicroVoxelRelief(group, opts, style) {
-    const { palette, rnd, ctx, planes } = opts;
-    const hiCol = ctx.lighten(palette.base, 0.14);
-    /** @type {ReliefSlot[]} */
-    const slots = [
-        // Top crown
-        { pos: [-0.28, 3.38,  0.24], zone: 'crown' },
-        { pos: [-0.08, 3.45,  0.22], zone: 'crown' },
-        { pos: [ 0.14, 3.44,  0.20], zone: 'crown' },
-        { pos: [ 0.30, 3.37,  0.18], zone: 'crown' },
-        { pos: [-0.24, 3.41, -0.06], zone: 'crown' },
-        { pos: [ 0.04, 3.47, -0.04], zone: 'crown' },
-        { pos: [ 0.27, 3.40, -0.09], zone: 'crown' },
-        { pos: [-0.12, 3.42, -0.28], zone: 'crown' },
-        { pos: [ 0.16, 3.41, -0.26], zone: 'crown' },
-        // Front curl ridge (strictly minY >= 3.06, well above eyes/brows y <= 2.95)
-        { pos: [-0.36, 3.15, 0.51], zone: 'front' },
-        { pos: [-0.20, 3.19, 0.53], zone: 'front' },
-        { pos: [-0.04, 3.21, 0.54], zone: 'front' },
-        { pos: [ 0.13, 3.20, 0.53], zone: 'front' },
-        { pos: [ 0.28, 3.17, 0.52], zone: 'front' },
-        { pos: [ 0.39, 3.14, 0.49], zone: 'front' },
-        // Temples (clearing ears y <= 2.72)
-        { pos: [-0.55, 3.12,  0.22], zone: 'temple' },
-        { pos: [-0.57, 3.02,  0.04], zone: 'temple' },
-        { pos: [-0.55, 2.89, -0.18], zone: 'temple' },
-        { pos: [ 0.55, 3.12,  0.22], zone: 'temple' },
-        { pos: [ 0.57, 3.02,  0.04], zone: 'temple' },
-        { pos: [ 0.55, 2.89, -0.18], zone: 'temple' },
-        ..._getRearAndStyleSlots(style),
-    ];
-
-    const maxKeep = Math.min(25, Math.max(20, slots.length - Math.floor(rnd() * 4)));
+    const { palette, rnd, planes } = opts;
+    const slots = _getReliefSlots(style);
+    const minKeep = Math.min(slots.length, 20);
+    const maxKeep = Math.min(25, Math.max(minKeep, slots.length - Math.floor(rnd() * 3)));
     let placed = 0;
     for (let i = 0; i < slots.length; i++) {
         if (placed >= maxKeep) break;
@@ -1064,14 +1442,14 @@ function _addHighMicroVoxelRelief(group, opts, style) {
         const w = 0.082 + rnd() * 0.044;
         const h = 0.080 + rnd() * 0.044;
         const d = 0.082 + rnd() * 0.044;
-        const x = slot.pos[0] + (rnd() - 0.5) * 0.030 + i * 0.0005;
-        let y = slot.pos[1] + (rnd() - 0.5) * 0.022 + i * 0.0004;
+        const x = slot.pos[0] + (rnd() - 0.5) * 0.026 + i * 0.0005;
+        let y = slot.pos[1] + (rnd() - 0.5) * 0.020 + i * 0.0004;
         if (slot.zone === 'front') {
             y = Math.max(y, 3.065 + h * 0.5);
         }
-        const z = slot.pos[2] + (rnd() - 0.5) * 0.026 + i * 0.0004;
+        const z = slot.pos[2] + (rnd() - 0.5) * 0.024 + i * 0.0004;
         const safe = _resolveNonCoplanar([w, h, d, x, y, z], planes, _getReliefNudgeDir(slot));
-        _addSpec(group, opts, _pickZoneColor(slot.zone, palette, rnd, hiCol), safe);
+        _addSpec(group, opts, _pickZoneColor(slot.zone, palette, rnd), safe);
         placed++;
     }
 }
@@ -1079,6 +1457,10 @@ function _addHighMicroVoxelRelief(group, opts, style) {
 /** @type {Record<string, (g:VoxelGroup, o:HairBuildOpts) => void>} */
 const _HAIR_BUILDERS = {
     short:    (g, o) => _addShortHair(g, o),
+    messy:    (g, o) => _addMessyHair(g, o),
+    fade:     (g, o) => _addFadeHair(g, o),
+    bangs:    (g, o) => _addBangsHair(g, o),
+    mohawk:   (g, o) => _addMohawkHair(g, o),
     curly:    (g, o) => _addCurlyHair(g, o, false),
     wavy:     (g, o) => _addCurlyHair(g, o, true),
     long:     (g, o) => _addLongHair(g, o, false),
@@ -1119,57 +1501,55 @@ function _addMustache(group, opts, thick = false, addRelief = false) {
         [0.11, 0.06, 0.07,  0.22, 2.38, z - 0.01, [0, -0.12, -0.30]],
     ]);
     if (addRelief && tier === 'high') {
+        const warmHi = opts.ctx.lighten(palette.base, 0.05);
         const left = _resolveNonCoplanar([0.07, 0.055, 0.06, -0.08, 2.425, z + 0.02], opts.planes, { dx: -1, dy: 1, dz: 1 });
-        _addSpec(group, opts, palette.topCol, left);
+        _addSpec(group, opts, warmHi, left);
         const right = _resolveNonCoplanar([0.07, 0.055, 0.06, 0.09, 2.425, z + 0.02], opts.planes, { dx: 1, dy: 1, dz: 1 });
-        _addSpec(group, opts, palette.topCol, right);
+        _addSpec(group, opts, warmHi, right);
     }
 }
 
 /**
- * Stubble: crisp deterministic micro-tufts along jaw, chin, and cheeks.
+ * Stubble: soft cohesive lower-chin and jawline shadow (`y = 2.16..2.24, x in [-0.32, +0.32]`).
  * @param {VoxelGroup} group
  * @param {HairBuildOpts} opts
  */
 function _addStubble(group, opts) {
-    const { palette, rnd, tier, planes } = opts;
+    const { palette, rnd, tier, planes, ctx } = opts;
+    const baseStubble = opts.skin
+        ? ctx.mixColor(opts.skin, palette.napeCol, 0.44)
+        : ctx.darken(palette.base, 0.06);
+    const softStubble = opts.skin
+        ? ctx.mixColor(opts.skin, palette.midCol, 0.34)
+        : palette.midCol;
+
     if (tier === 'minimum') {
-        _addBoxes(group, opts, palette.napeCol, [
-            [0.44, 0.055, 0.05, 0, 2.22, 0.49],
-        ]);
+        const bar = _resolveNonCoplanar([0.46, 0.048, 0.036, 0, 2.195, 0.495], planes, { dx: 1, dy: 1, dz: 1 });
+        _addSpec(group, opts, baseStubble, bar, false);
         return;
     }
-    /** @type {VoxelBoxSpec[]} */
-    const napeTufts = [
-        [0.11, 0.048, 0.04, -0.20, 2.255, 0.488],
-        [0.14, 0.048, 0.04,  0.00, 2.205, 0.488],
-        [0.11, 0.048, 0.04,  0.20, 2.255, 0.488],
-    ];
-    for (const s of [-1, 1]) {
-        napeTufts.push([0.08, 0.10, 0.16, s * 0.48, 2.32, 0.34]);
+
+    for (let i = 0; i < 5; i++) {
+        const x = -0.24 + i * 0.12;
+        const h = 0.042 + (i === 2 ? 0.008 : 0);
+        const y = 2.208 - (2 - Math.abs(i - 2)) * 0.006;
+        const z = 0.493 + (i % 2) * 0.004;
+        const safe = _resolveNonCoplanar([0.132, h, 0.032, x, y, z], planes, { dx: 1, dy: 1, dz: 1 });
+        _addSpec(group, opts, baseStubble, safe, false);
     }
-    _addBoxes(group, opts, palette.napeCol, napeTufts);
-    for (let i = 0; i < 4; i++) {
-        const spec = _resolveNonCoplanar([
-            0.09 + rnd() * 0.04,
-            0.045,
-            0.05,
-            -0.27 + i * 0.18,
-            2.23 + rnd() * 0.05,
-            0.49 + (i % 2) * 0.004,
-        ], planes, { dx: 1, dy: 1, dz: 1 });
-        _addSpec(group, opts, palette.midCol, spec);
-    }
+    const underChin = _resolveNonCoplanar([0.34, 0.034, 0.075, 0, 2.178, 0.466], planes, { dx: 1, dy: 1, dz: 1 });
+    _addSpec(group, opts, baseStubble, underChin, false);
+
     if (tier === 'high') {
         /** @type {VoxelBoxSpec[]} */
-        const extras = [
-            [0.065, 0.045, 0.045, -0.34, 2.28, 0.486],
-            [0.065, 0.045, 0.045,  0.34, 2.28, 0.486],
-            [0.080, 0.042, 0.050,  0.01, 2.18, 0.492],
+        const chinAccents = [
+            [0.088, 0.034, 0.030, -0.14, 2.196 + rnd() * 0.006, 0.500],
+            [0.094, 0.036, 0.032,  0.01, 2.186 + rnd() * 0.006, 0.502],
+            [0.088, 0.034, 0.030,  0.14, 2.196 + rnd() * 0.006, 0.500],
         ];
-        for (const extra of extras) {
-            const safe = _resolveNonCoplanar(extra, planes, { dx: 1, dy: 1, dz: 1 });
-            _addSpec(group, opts, palette.midCol, safe);
+        for (const item of chinAccents) {
+            const safe = _resolveNonCoplanar(item, planes, { dx: 1, dy: 1, dz: 1 });
+            _addSpec(group, opts, softStubble, safe, false);
         }
     }
 }
@@ -1180,7 +1560,7 @@ function _addStubble(group, opts) {
  * @param {HairBuildOpts} opts
  */
 function _addGoatee(group, opts) {
-    const { palette, tier, rnd } = opts;
+    const { palette, tier, rnd, ctx } = opts;
     _addMustache(group, opts, false);
     if (tier === 'minimum') {
         _addBoxes(group, opts, palette.midCol, [
@@ -1197,62 +1577,67 @@ function _addGoatee(group, opts) {
         [0.20, 0.14, 0.16, 0, 2.11, 0.44],
     ]);
     if (tier === 'high') {
-        /** @type {VoxelBoxSpec[]} */
+        const warmSoft = ctx.lighten(palette.base, 0.05);
+        const warmShade = ctx.darken(palette.base, 0.06);
+        /** @type {Array<[VoxelBoxSpec, string]>} */
         const relief = [
-            [0.08 + rnd() * 0.02, 0.08, 0.08, -0.09, 2.15, 0.52],
-            [0.08 + rnd() * 0.02, 0.08, 0.08,  0.09, 2.15, 0.52],
-            [0.10, 0.08, 0.09, 0.00, 2.08, 0.49],
+            [[0.08 + rnd() * 0.02, 0.07, 0.07, -0.09, 2.14, 0.515], warmShade],
+            [[0.08 + rnd() * 0.02, 0.07, 0.07,  0.09, 2.14, 0.515], warmShade],
+            [[0.10, 0.075, 0.08, 0.00, 2.08, 0.49], warmSoft],
         ];
-        for (const item of relief) {
+        for (const [item, col] of relief) {
             const safe = _resolveNonCoplanar(item, opts.planes, { dx: 1, dy: 1, dz: 1 });
-            _addSpec(group, opts, palette.topCol, safe);
+            _addSpec(group, opts, col, safe);
         }
     }
 }
 
 /**
- * High-tier stepped voxel relief tufts along the lower perimeter of `beard` / `full_beard`.
- * Keeps `x` strictly in `[-0.52, +0.52]` and `y >= 1.82` with zero coplanar faces.
+ * High-tier stepped warm-toned voxel relief tufts along lower beard jaw and chin contours.
+ * Cubes stay `0.08..0.11`, `x` strictly in `[-0.52, +0.52]`, and `y >= 1.82` with zero coplanar faces.
  * @param {VoxelGroup} group
  * @param {HairBuildOpts} opts
  * @param {boolean} full
  */
 function _addBeardMicroVoxelRelief(group, opts, full) {
-    const { palette, rnd, planes } = opts;
-    /** @type {Array<[number, number, number, 'top'|'mid'|'nape']>} */
+    const { palette, rnd, planes, ctx } = opts;
+    const warmSoft = ctx.lighten(palette.base, 0.05);
+    const warmMid = palette.midCol;
+    const warmShade = ctx.darken(palette.base, 0.06);
+    const deepShade = palette.napeCol;
+    /** @type {Array<[number, number, number, 'soft'|'mid'|'shade'|'deep']>} */
     const beardAnchors = [
-        [-0.22, 2.12, 0.49, 'nape'], [-0.10, 2.07, 0.52, 'nape'], [0.00, 2.05, 0.54, 'nape'],
-        [ 0.11, 2.08, 0.52, 'nape'], [ 0.22, 2.13, 0.49, 'nape'],
-        [-0.36, 2.22, 0.48, 'mid'],  [-0.18, 2.20, 0.53, 'top'],  [0.03, 2.18, 0.55, 'top'],
-        [ 0.19, 2.21, 0.53, 'top'],  [ 0.36, 2.23, 0.48, 'mid'],
-        [-0.43, 2.25, 0.41, 'mid'],  [ 0.43, 2.25, 0.41, 'mid'],
+        [-0.23, 2.11, 0.48, 'deep'],  [-0.10, 2.06, 0.50, 'deep'],  [0.01, 2.04, 0.51, 'shade'],
+        [ 0.12, 2.07, 0.50, 'deep'],  [ 0.23, 2.12, 0.48, 'deep'],
+        [-0.36, 2.18, 0.47, 'shade'], [-0.17, 2.14, 0.51, 'mid'],   [0.02, 2.12, 0.52, 'soft'],
+        [ 0.18, 2.15, 0.51, 'mid'],   [ 0.36, 2.19, 0.47, 'shade'],
+        [-0.43, 2.24, 0.41, 'mid'],   [ 0.43, 2.24, 0.41, 'mid'],
     ];
-    /** @type {Array<[number, number, number, 'top'|'mid'|'nape']>} */
+    /** @type {Array<[number, number, number, 'soft'|'mid'|'shade'|'deep']>} */
     const fullAnchors = [
-        [-0.38, 2.26, 0.51, 'top'],  [-0.19, 2.23, 0.55, 'top'],  [0.02, 2.24, 0.57, 'top'],
-        [ 0.21, 2.22, 0.55, 'top'],  [ 0.38, 2.26, 0.51, 'top'],
-        [-0.31, 2.11, 0.49, 'mid'],  [-0.13, 2.08, 0.54, 'mid'],  [0.06, 2.06, 0.55, 'mid'],
-        [ 0.24, 2.10, 0.52, 'mid'],  [ 0.35, 2.13, 0.48, 'mid'],
-        [-0.20, 1.97, 0.49, 'nape'], [-0.08, 1.91, 0.52, 'nape'], [0.02, 1.88, 0.53, 'nape'],
-        [ 0.10, 1.92, 0.51, 'nape'], [ 0.21, 1.98, 0.48, 'nape'],
-        [-0.43, 2.24, 0.43, 'mid'],  [ 0.43, 2.24, 0.43, 'mid'],
+        [-0.39, 2.18, 0.47, 'shade'], [-0.26, 2.10, 0.51, 'mid'],   [-0.08, 2.07, 0.52, 'soft'],
+        [ 0.10, 2.07, 0.52, 'mid'],   [ 0.27, 2.11, 0.50, 'mid'],   [ 0.39, 2.19, 0.47, 'shade'],
+        [-0.24, 1.98, 0.48, 'shade'], [-0.11, 1.91, 0.50, 'deep'],  [ 0.02, 1.88, 0.51, 'deep'],
+        [ 0.13, 1.92, 0.50, 'deep'],  [ 0.24, 1.99, 0.48, 'shade'],
+        [-0.43, 2.23, 0.42, 'mid'],   [ 0.43, 2.23, 0.42, 'mid'],
     ];
     const anchors = full ? fullAnchors : beardAnchors;
     for (let i = 0; i < anchors.length; i++) {
         const [ax, ay, az, tone] = anchors[i];
-        const w = 0.078 + rnd() * 0.036;
-        const h = 0.075 + rnd() * 0.036;
-        const d = 0.078 + rnd() * 0.036;
-        const rawX = ax + (rnd() - 0.5) * 0.022 + i * 0.0004;
+        const w = 0.080 + rnd() * 0.030;
+        const h = 0.080 + rnd() * 0.030;
+        const d = 0.080 + rnd() * 0.030;
+        const rawX = ax + (rnd() - 0.5) * 0.018 + i * 0.0004;
         const maxHalf = 0.515 - w * 0.5;
         const x = Math.max(-maxHalf, Math.min(maxHalf, rawX));
-        const y = Math.max(1.825 + h * 0.5, ay + (rnd() - 0.5) * 0.018 + i * 0.0004);
-        const z = az + (rnd() - 0.5) * 0.018 + i * 0.0004;
+        const y = Math.max(1.825 + h * 0.5, ay + (rnd() - 0.5) * 0.014 + i * 0.0004);
+        const z = az + (rnd() - 0.5) * 0.014 + i * 0.0004;
         const dx = x >= 0 ? -0.0022 : 0.0022;
         const safe = _resolveNonCoplanar([w, h, d, x, y, z], planes, { dx, dy: 0.0022, dz: 0.0022 });
-        let col = palette.napeCol;
-        if (tone === 'top') col = palette.topCol;
-        else if (tone === 'mid') col = palette.midCol;
+        let col = deepShade;
+        if (tone === 'soft') col = warmSoft;
+        else if (tone === 'mid') col = warmMid;
+        else if (tone === 'shade') col = warmShade;
         _addSpec(group, opts, col, safe);
     }
 }
@@ -1317,10 +1702,10 @@ function _addFullBeard(group, opts) {
     _addMustache(group, opts, true);
     if (tier === 'minimum') {
         _addBoxes(group, opts, palette.midCol, [
-            [0.76, 0.22, 0.16,  0,    2.22, 0.49],
-            [0.50, 0.22, 0.14,  0,    2.04, 0.45],
-            [0.12, 0.32, 0.28, -0.49, 2.38, 0.29],
-            [0.12, 0.32, 0.28,  0.49, 2.38, 0.29],
+            [0.76, 0.22, 0.16,  0,    2.22,  0.49],
+            [0.50, 0.21, 0.14,  0,    2.035, 0.45],
+            [0.12, 0.32, 0.28, -0.49, 2.38,  0.29],
+            [0.12, 0.32, 0.28,  0.49, 2.38,  0.29],
         ]);
         _addBoxes(group, opts, palette.napeCol, [
             [0.30, 0.15, 0.13, 0, 1.90, 0.47],
@@ -1337,22 +1722,23 @@ function _addFullBeard(group, opts) {
         [0.17, 0.21, 0.15, -0.38, 2.245, 0.462],
         [0.17, 0.21, 0.15,  0.38, 2.245, 0.462],
     ];
-    for (let i = 0; i < 4; i++) {
-        const even = i % 2 === 0;
-        midSpecs.push([
-            0.18,
-            0.12 + rnd() * 0.04,
-            even ? 0.088 : 0.096,
-            -0.27 + i * 0.18,
-            2.16 + i * 0.005,
-            even ? 0.532 : 0.54,
-        ]);
-    }
     _addBoxes(group, opts, palette.midCol, midSpecs);
     _addBoxes(group, opts, palette.napeCol, [
         [0.62, 0.18, 0.14, 0, 2.10, 0.415],
         [0.30, 0.16, 0.13, 0, 1.90, 0.47],
     ]);
+    for (let i = 0; i < 4; i++) {
+        const even = i % 2 === 0;
+        const tuft = _resolveNonCoplanar([
+            0.172,
+            0.12 + rnd() * 0.04,
+            even ? 0.088 : 0.096,
+            -0.27 + i * 0.18,
+            2.16 + i * 0.005,
+            even ? 0.532 : 0.54,
+        ], opts.planes, { dx: 1, dy: 1, dz: 1 });
+        _addSpec(group, opts, palette.midCol, tuft);
+    }
     if (tier === 'high') {
         _addBeardMicroVoxelRelief(group, opts, true);
     }
@@ -1378,7 +1764,7 @@ const _FACIAL_BUILDERS = {
  * @param {string} [seed='']
  */
 export function addVoxelHair(group, colors, ctx, tier = 'high', seed = '') {
-    const style = (colors?.hair_style ?? 'short').toLowerCase();
+    const style = _normalizeStyle(colors?.hair_style);
     if (style === 'bald') return;
 
     const normTier = _normalizeTier(tier);
@@ -1393,11 +1779,7 @@ export function addVoxelHair(group, colors, ctx, tier = 'high', seed = '') {
         return;
     }
 
-    if (normTier === 'minimum') {
-        _addMinimumCrownDome(group, opts);
-    } else {
-        _addCrownDome(group, opts);
-    }
+    _addCrownForStyle(group, opts, style);
 
     const buildStyle = _HAIR_BUILDERS[style] ?? _HAIR_BUILDERS.short;
     buildStyle(group, opts);
@@ -1429,6 +1811,14 @@ export function addVoxelFacialHair(group, colors, template, ctx, tier = 'high', 
     const rnd = ctx.seededRnd(`${palette.base}|facial|${kind}|${normTier}|${seed}`);
     const dy = (ctx?.Y?.HEAD ?? 2.65) - 2.65;
     /** @type {HairBuildOpts} */
-    const opts = { palette, rnd, ctx, dy, tier: normTier, planes: _createPlaneTracker() };
+    const opts = {
+        palette,
+        rnd,
+        ctx,
+        dy,
+        tier: normTier,
+        planes: _createPlaneTracker(),
+        skin: colors?.skin,
+    };
     buildFacial(group, opts);
 }

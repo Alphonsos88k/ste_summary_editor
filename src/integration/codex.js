@@ -80,12 +80,14 @@ let _dossierEdited  = {};     // key → timestamp of last edit/gen
 let _customSections = [];
 let _nsfwRevealed   = new Set();
 let _lockedSections = new Set();
-let _voxelSpec     = null;
-let _baseVoxelSpec = null;
-let _voxelTier     = _settings.defaultTier;
-let _voxelSeed     = 1;
+let _voxelSpec        = null;
+let _baseVoxelSpec    = null;
+let _voxelTier        = _settings.defaultTier;
+let _voxelSeed        = 1;
+let _lastVoxelSeed    = 0;
+let _lastDirectiveIdx = -1;
 /** @type {ReturnType<typeof setTimeout> | null} */
-let _notesTimer    = null;
+let _notesTimer       = null;
 
 // ─── Public API ──────────────────────────────────────────────────────────
 
@@ -124,10 +126,11 @@ export function closeCodex() {
     _nsfwRevealed   = new Set();
     _lockedSections = new Set();
     clearTimeout(_notesTimer);
-    _notesTimer     = null;
-    _voxelSpec      = null;
-    _baseVoxelSpec  = null;
-    _voxelSeed      = 1;
+    _notesTimer       = null;
+    _voxelSpec        = null;
+    _baseVoxelSpec    = null;
+    _voxelSeed        = 1;
+    _lastDirectiveIdx = -1;
 }
 
 // ─── Page model ──────────────────────────────────────────────────────────
@@ -789,14 +792,18 @@ function _editedLabel(key) {
 // ─── Voxel integration ────────────────────────────────────────────────────
 
 const _VARIATION_DIRECTIVES = [
-    'Creative variation: bold heroic contrapposto pose, confident smirk, layered cloak or structured jacket, dramatic rim lighting.',
-    'Creative variation: dynamic forward action stride, fierce grin, asymmetric weapon prop + travel gear, warm forest or autumn baseplate.',
-    'Creative variation: hovering floating pose, serene or winking expression, luminous ethereal wings or halo, cool arcane cloud diorama.',
-    'Creative variation: relaxed showcase stance, cheerful or curious expression, patterned shirt + signature book or lantern, castle or lake baseplate.',
-    'Creative variation: lean skinny or agile silhouette, determined expression, hooded rogue cowl + dagger or axe, eerie cave or dungeon mood.',
-    'Creative variation: broad muscular or sturdy hero silhouette, confident grin, sculpted armor + axe or shield, dramatic spotlight backdrop.',
-    'Creative variation: whimsical chibi or playful stance, mischievous wink, vivid accent trim + scholar or artisan gear, sunlit grove diorama.',
-    'Creative variation: commanding upright presence, stoic expression, regal cape/crown or suspenders + ornate trim, misty twilight atmosphere.',
+    'Creative variation: hero contrapposto pose, confident smirk, fade or messy hair, average height, normal shoulder_width, sleek beltless open_jacket streetwear + sneakers, dramatic rim lighting.',
+    'Creative variation: dynamic action stride, fierce grin, mohawk or spiky hair, tall height, heroic shoulder_width, orc traits if open (tusks + green/red skin + battleaxe/axe) or armored champion with belt, dungeon or fire baseplate.',
+    'Creative variation: hovering floating pose, wink expression, curtain or long hair, narrow shoulder_width, beltless flowing robe/tunic with demon or angel wings + optional demon tail, cool arcane clouds diorama.',
+    'Creative variation: relaxed showcase stance, cheerful expression, messy or curly hair, chubby or potbelly frame, wide shoulder_width, anthro lion traits if beastkin (lion ears + lion tail) or rugged coat + lantern, sunlit forest or autumn baseplate.',
+    'Creative variation: agile action pose, determined expression, bangs hair, short height, narrow shoulder_width, casual beltless hoodie streetwear + sneakers + dagger or book, neon city or twilight mood.',
+    'Creative variation: nimble hero stance, mischievous grin, spiky or messy hair, wide shoulder_width, anthro raccoon traits if beastkin (raccoon ears + ringed tail) or scarf + paws + staff/dagger, forest or lake diorama.',
+    'Creative variation: relaxed curious stance, curious expression, curly or fade hair, average height, normal shoulder_width, plaid shirt + suspenders + signature book or glasses, castle or warm studio baseplate.',
+    'Creative variation: bold action stride, fierce expression, long or curtain hair, giant or tall height, heroic shoulder_width, sculpted armor + shoulder_pad + belt + sword/shield + tusks if fierce, dramatic castle spotlight.',
+    'Creative variation: floating angelic poise, smirk expression, ponytail or braids hair, narrow shoulder_width, elf ears if open + beltless tunic or valkyrie plumes + fluffy tail + staff, ice or clouds diorama.',
+    'Creative variation: upright hero presence, stoic expression, braids or bun hair, wide shoulder_width, chubby belly + heavy coat + belt + hooves or boots + axe/lantern, eerie cave or autumn mood.',
+    'Creative variation: whimsical tiny or chibi playful stance, wink expression, bun or bangs hair, narrow shoulder_width, beltless hoodie + bob tail + vivid accent trim + artisan gear, sunlit grove diorama.',
+    'Creative variation: commanding showcase stance, bold grin, hooded cowl or mohawk hair, heroic shoulder_width, freely mix bold skin/hair/eye colors with hooves/boots + battleaxe + shield, dramatic or eerie backdrop.',
 ];
 
 function _voxelNotes() {
@@ -805,7 +812,10 @@ function _voxelNotes() {
 
 function _nextVoxelSeed() {
     _voxelSeed++;
-    return (_voxelSeed ^ Date.now() ^ Math.floor(Math.random() * 1e6)) >>> 0;
+    const jitter = 1 + Math.floor(Math.random() * 997);
+    const candidate = Date.now() * 1000 + _voxelSeed * 137 + jitter;
+    _lastVoxelSeed = candidate > _lastVoxelSeed ? candidate : _lastVoxelSeed + jitter;
+    return _lastVoxelSeed;
 }
 
 function _hasConfiguredApi() {
@@ -813,13 +823,21 @@ function _hasConfiguredApi() {
     return Boolean(SillyTavern.getContext?.()?.chatCompletionSettings?.chat_completion_source);
 }
 
-function _buildVoxelPrompt(notes) {
+function _pickVariationDirective(seed) {
+    const len = _VARIATION_DIRECTIVES.length;
+    const baseIdx = _lastDirectiveIdx < 0 ? 0 : _lastDirectiveIdx + 1;
+    const idx = (baseIdx + (Math.abs(seed) % (len - 1))) % len;
+    _lastDirectiveIdx = idx;
+    return _VARIATION_DIRECTIVES[idx];
+}
+
+function _buildVoxelPrompt(notes, seed) {
     const { context } = _buildContext();
-    const directive   = _VARIATION_DIRECTIVES[_voxelSeed % _VARIATION_DIRECTIVES.length];
+    const directive   = _pickVariationDirective(seed);
     const base        = notes
         ? `Character context:\n${context}\n\nAdditional voxel notes:\n${notes}`
         : `Character context:\n${context}`;
-    return `${base}\n\n${directive}\nVariation seed: #${_voxelSeed}`;
+    return `${base}\n\n${directive}\nVariation seed: #${_voxelSeed} (${seed})`;
 }
 
 function _applyEnrichedSpec(baseSpec, notes, seed) {
@@ -838,8 +856,9 @@ async function _initVoxel() {
     const frame = _panel?.querySelector('#se-cx-voxel-frame');
     if (!frame) return;
     if (!_voxelSpec) {
-        _baseVoxelSpec  = randomizeSpec(Date.now());
-        _voxelSpec      = enrichSpecFromNotes(structuredClone(_baseVoxelSpec), _voxelNotes(), _voxelSeed);
+        const seed      = _nextVoxelSeed();
+        _baseVoxelSpec  = randomizeSpec(seed);
+        _voxelSpec      = enrichSpecFromNotes(structuredClone(_baseVoxelSpec), _voxelNotes(), seed);
         _voxelSpec.tier = _voxelTier;
     }
     const poseSel = _panel?.querySelector('#se-cx-pose-select');
@@ -874,7 +893,7 @@ async function _generateVoxelSpec(ev) {
         return;
     }
 
-    const userMsg = _buildVoxelPrompt(notes);
+    const userMsg = _buildVoxelPrompt(notes, seed);
     _generating   = true;
     const btn     = _panel.querySelector('#se-cx-vctl-regen');
     if (btn) btn.textContent = '…';
@@ -943,7 +962,7 @@ function _bindVoxelControls() {
         _notesTimer = setTimeout(() => {
             if (!_panel || !_voxelSpec) return;
             const base = _baseVoxelSpec ?? _voxelSpec;
-            _applyEnrichedSpec(base, _voxelNotes(), _voxelSeed);
+            _applyEnrichedSpec(base, _voxelNotes(), _lastVoxelSeed || _voxelSeed);
         }, 250);
     });
 
@@ -965,6 +984,58 @@ function _applyPose(pose) {
 
 // ─── Help dialog ─────────────────────────────────────────────────────────
 
+function _showHelpPage(dlg, sec, idx) {
+    const pages   = [...sec.querySelectorAll('.se-cfm-an-help-page')];
+    const prevBtn = dlg.querySelector('.se-cfm-an-help-prev');
+    const nextBtn = dlg.querySelector('.se-cfm-an-help-next');
+    const pageNum = dlg.querySelector('.se-cfm-an-help-page-num');
+    const multi   = pages.length > 1;
+    pages.forEach((p, i) => {
+        if (p instanceof HTMLElement) p.hidden = i !== idx;
+    });
+    if (sec instanceof HTMLElement) sec.dataset.pageIdx = String(idx);
+    if (pageNum) pageNum.textContent = multi ? `${idx + 1} / ${pages.length}` : '';
+    if (prevBtn instanceof HTMLButtonElement) {
+        prevBtn.disabled = idx <= 0;
+        prevBtn.style.visibility = multi ? '' : 'hidden';
+    }
+    if (nextBtn instanceof HTMLButtonElement) {
+        nextBtn.disabled = idx >= pages.length - 1;
+        nextBtn.style.visibility = multi ? '' : 'hidden';
+    }
+}
+
+function _bindHelpPager(dlg) {
+    const navItems = [...dlg.querySelectorAll('.se-cfm-an-help-nav-item')];
+    const sections = [...dlg.querySelectorAll('.se-cfm-an-help-sec')];
+    const active   = () => sections.find(s => s.classList.contains('active'));
+    const showSec  = sec => {
+        sections.forEach(s => {
+            const on = s === sec;
+            s.classList.toggle('active', on);
+            if (s instanceof HTMLElement) s.hidden = !on;
+        });
+        navItems.forEach(n => n.classList.toggle('active', n.getAttribute('data-sec') === sec.getAttribute('data-sec')));
+        _showHelpPage(dlg, sec, 0);
+    };
+
+    navItems.forEach(btn => btn.addEventListener('click', () => {
+        const sec = dlg.querySelector(`.se-cfm-an-help-sec[data-sec="${btn.getAttribute('data-sec')}"]`);
+        if (sec) showSec(sec);
+    }));
+    dlg.querySelector('.se-cfm-an-help-prev')?.addEventListener('click', () => {
+        const sec = active();
+        if (sec instanceof HTMLElement) _showHelpPage(dlg, sec, Math.max(0, Number(sec.dataset.pageIdx ?? 0) - 1));
+    });
+    dlg.querySelector('.se-cfm-an-help-next')?.addEventListener('click', () => {
+        const sec = active();
+        if (!(sec instanceof HTMLElement)) return;
+        const max = sec.querySelectorAll('.se-cfm-an-help-page').length - 1;
+        _showHelpPage(dlg, sec, Math.min(max, Number(sec.dataset.pageIdx ?? 0) + 1));
+    });
+    if (sections[0]) showSec(sections[0]);
+}
+
 async function _openHelpDialog() {
     const existing = document.getElementById('se-cx-help-dlg');
     if (existing) { existing.remove(); return; }
@@ -982,18 +1053,7 @@ async function _openHelpDialog() {
     }
     makeDraggable(dlg, dlg.querySelector('.se-cx-help-hdr'));
     dlg.querySelector('.se-cx-help-close')?.addEventListener('click', () => dlg.remove());
-
-    const navItems = [...dlg.querySelectorAll('.se-cfm-an-help-nav-item')];
-    const sections = [...dlg.querySelectorAll('.se-cfm-an-help-sec')];
-
-    navItems.forEach(btn => btn.addEventListener('click', () => {
-        const sec = dlg.querySelector(`.se-cfm-an-help-sec[data-sec="${btn.dataset.sec}"]`);
-        if (!sec) return;
-        sections.forEach(s => s.classList.remove('active'));
-        navItems.forEach(n => n.classList.remove('active'));
-        sec.classList.add('active');
-        btn.classList.add('active');
-    }));
+    _bindHelpPager(dlg);
 }
 
 async function _openSettingsDialog() {
@@ -1074,7 +1134,7 @@ function _applyTier(tier) {
     });
     if (_voxelSpec) {
         const base = _baseVoxelSpec ?? _voxelSpec;
-        _applyEnrichedSpec(base, _voxelNotes(), _voxelSeed);
+        _applyEnrichedSpec(base, _voxelNotes(), _lastVoxelSeed || _voxelSeed);
     }
 }
 
